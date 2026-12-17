@@ -93,6 +93,8 @@ pub struct CreateProjectArgs {
 pub struct CreateTaskArgs {
     pub content: String,
     pub description: Option<String>,
+    /// Remote ID of the project to add the task to; an empty string means
+    /// "no project", i.e. the account's Inbox.
     pub project_remote_id: String,
     pub section_remote_id: Option<String>,
     pub parent_remote_id: Option<String>,
