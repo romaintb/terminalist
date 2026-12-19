@@ -5,11 +5,12 @@
 //! handles task selection, keyboard navigation, and user interactions.
 
 use crate::config::DisplayConfig;
-use crate::constants::{HEADER_OVERDUE, HEADER_TODAY, HEADER_TOMORROW};
+use crate::constants::{HEADER_OVERDUE, HEADER_TODAY, HEADER_TOMORROW, UI_NO_TASK_SELECTED_DUE_DATE};
 use crate::entities::{label, project, section, task};
 use crate::theme::Theme;
 use crate::ui::components::scrollbar_helper::ScrollbarHelper;
 use crate::ui::components::task_list_item_component::{ListItem, TaskItem, TaskListItemType};
+use crate::ui::core::operations::Due;
 use crate::ui::core::SidebarSelection;
 use crate::ui::core::{
     actions::{Action, DialogType},
@@ -18,6 +19,7 @@ use crate::ui::core::{
 use crate::utils::datetime;
 use chrono::{Duration, Local};
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use log::info;
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
@@ -49,6 +51,13 @@ pub struct TaskListComponent {
     pub tasks: Vec<task::Model>,
     pub display_config: DisplayConfig,
     scrollbar_helper: ScrollbarHelper,
+    /// Height of the scrollable task area in rows, refreshed on every render.
+    /// The paging keys use it to scroll by exactly one viewport.
+    viewport_height: usize,
+    /// Whether the task list currently owns the keyboard. Synced from
+    /// `AppComponent` on every event; the focused panel draws an accent border.
+    /// Defaults to `true` so the task list owns the keyboard on startup.
+    focused: bool,
     theme: Theme,
 }
 
@@ -71,8 +80,15 @@ impl TaskListComponent {
             labels: Vec::new(),
             display_config: DisplayConfig::default(),
             scrollbar_helper: ScrollbarHelper::new(),
+            viewport_height: 0,
+            focused: true,
             theme: Theme::default(),
         }
+    }
+
+    /// Whether the task list currently owns the keyboard.
+    pub fn set_focused(&mut self, focused: bool) {
+        self.focused = focused;
     }
 
     pub fn update_display_config(&mut self, display_config: DisplayConfig) {
@@ -536,10 +552,114 @@ impl TaskListComponent {
             self.update_list_state();
         }
     }
+
+    /// Scroll the task list one viewport page up (PageUp).
+    ///
+    /// The cursor stays on its screen row while the list scrolls under it;
+    /// once the first page is reached, further paging moves the cursor to
+    /// the first task instead.
+    fn page_up(&mut self) {
+        let selectable_count = self.items.iter().filter(|item| item.is_selectable()).count();
+        if selectable_count == 0 {
+            return;
+        }
+
+        let viewport_height = self.viewport_height;
+        let offset = self.list_state.offset();
+        // Clamp so a stale offset (e.g. after the list shrank) cannot page past the end.
+        let max_offset = self.items.len().saturating_sub(viewport_height);
+        let new_offset = offset.saturating_sub(viewport_height).min(max_offset);
+
+        if new_offset == offset {
+            // Already on the first page (or the viewport is not known yet):
+            // move the cursor to the first task.
+            self.selected_index = 0;
+            self.update_list_state();
+            return;
+        }
+
+        // Keep the cursor on its screen row. Paging up reveals earlier rows,
+        // so when the target row is not selectable (a section header or a
+        // separator), prefer the closest selectable row above it.
+        let screen_row = self
+            .logical_to_physical_index(self.selected_index)
+            .map_or(0, |physical| physical.saturating_sub(offset));
+        let target = (new_offset + screen_row).min(self.items.len() - 1);
+        if let Some(logical) = self.nearest_selectable_logical_index(target, false) {
+            self.selected_index = logical;
+            self.update_list_state();
+            *self.list_state.offset_mut() = new_offset;
+        }
+    }
+
+    /// Scroll the task list one viewport page down (PageDown).
+    ///
+    /// The cursor stays on its screen row while the list scrolls under it;
+    /// once the last page is reached, further paging moves the cursor to
+    /// the last task instead.
+    fn page_down(&mut self) {
+        let selectable_count = self.items.iter().filter(|item| item.is_selectable()).count();
+        if selectable_count == 0 {
+            return;
+        }
+
+        let viewport_height = self.viewport_height;
+        let offset = self.list_state.offset();
+        let max_offset = self.items.len().saturating_sub(viewport_height);
+        let new_offset = offset.saturating_add(viewport_height).min(max_offset);
+
+        if new_offset == offset {
+            // Already on the last page (or the viewport is not known yet):
+            // move the cursor to the last task.
+            self.selected_index = selectable_count - 1;
+            self.update_list_state();
+            return;
+        }
+
+        // Keep the cursor on its screen row. Paging down reveals later rows,
+        // so when the target row is not selectable (a section header or a
+        // separator), prefer the closest selectable row below it.
+        let screen_row = self
+            .logical_to_physical_index(self.selected_index)
+            .map_or(0, |physical| physical.saturating_sub(offset));
+        let target = (new_offset + screen_row).min(self.items.len() - 1);
+        if let Some(logical) = self.nearest_selectable_logical_index(target, true) {
+            self.selected_index = logical;
+            self.update_list_state();
+            *self.list_state.offset_mut() = new_offset;
+        }
+    }
+
+    /// Find the logical index of the selectable item closest to `physical`,
+    /// searching outward from it.
+    ///
+    /// Equidistant candidates are resolved in favour of the `prefer_after`
+    /// side (the direction the list is paging towards), so the cursor never
+    /// drifts against the paging direction.
+    fn nearest_selectable_logical_index(&self, physical: usize, prefer_after: bool) -> Option<usize> {
+        let len = self.items.len();
+        for distance in 0..len {
+            let before = physical.checked_sub(distance);
+            let after = physical.checked_add(distance);
+            let (first, second) = if prefer_after { (after, before) } else { (before, after) };
+            for candidate in [first, second].into_iter().flatten() {
+                if candidate < len && self.items[candidate].is_selectable() {
+                    return self.physical_to_logical_index(candidate);
+                }
+            }
+        }
+        None
+    }
 }
 
 impl Component for TaskListComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
+        // Strict focus: without it the task list ignores every key, and the
+        // event cascade falls through to the global bindings.
+        if !self.focused {
+            return Action::None;
+        }
+
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => {
                 self.previous_task();
@@ -547,6 +667,27 @@ impl Component for TaskListComponent {
             }
             KeyCode::Down | KeyCode::Char('j') => {
                 self.next_task();
+                Action::None
+            }
+            KeyCode::PageUp => {
+                self.page_up();
+                Action::None
+            }
+            KeyCode::PageDown => {
+                self.page_down();
+                Action::None
+            }
+            KeyCode::Home => {
+                self.selected_index = 0;
+                self.update_list_state();
+                Action::None
+            }
+            KeyCode::End => {
+                let selectable_count = self.items.iter().filter(|item| item.is_selectable()).count();
+                if selectable_count > 0 {
+                    self.selected_index = selectable_count - 1;
+                    self.update_list_state();
+                }
                 Action::None
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
@@ -602,6 +743,21 @@ impl Component for TaskListComponent {
                     Action::None
                 }
             }
+            KeyCode::Char(c @ ('t' | 'T' | 'w' | 'W')) => {
+                let due = match c {
+                    't' => Due::Today,
+                    'T' => Due::Tomorrow,
+                    'w' => Due::NextWeek,
+                    _ => Due::Weekend,
+                };
+                if let Some(task) = self.get_selected_task() {
+                    info!("Task list key: '{c}' - setting task '{}' due {due:?}", task.content);
+                    Action::SetTaskDue(task.uuid, due)
+                } else {
+                    info!("Task list key: '{c}' - no task selected");
+                    Action::ShowDialog(DialogType::Info(UI_NO_TASK_SELECTED_DUE_DATE.to_string()))
+                }
+            }
             _ => Action::None,
         }
     }
@@ -617,7 +773,9 @@ impl Component for TaskListComponent {
             let empty_message = match &self.sidebar_selection {
                 SidebarSelection::Today => "No tasks due today. Press 'a' to create a task or 'r' to sync.",
                 SidebarSelection::Tomorrow => "No tasks due tomorrow. Press 'a' to create a task or 'r' to sync.",
-                _ if self.projects.is_empty() => "No projects available. Press 'r' to sync or 'A' to create a project.",
+                _ if self.projects.is_empty() => {
+                    "No projects available. Press 'r' to sync, or Tab then 'a' to create a project."
+                }
                 _ => "No tasks in this view. Press 'a' to create a task.",
             };
 
@@ -625,18 +783,33 @@ impl Component for TaskListComponent {
         } else {
             List::new(self.create_list_items(list_area))
                 .highlight_style(Style::default().bg(self.theme.selection_bg).add_modifier(Modifier::BOLD))
-        }
-        .block(
+        };
+
+        // The focused panel announces itself with an accent border and title.
+        let (title_style, border_style) = if self.focused {
+            (
+                Style::default().fg(self.theme.accent),
+                Style::default().fg(self.theme.accent),
+            )
+        } else {
+            (
+                Style::default().fg(self.theme.text),
+                Style::default().fg(self.theme.border),
+            )
+        };
+
+        let tasks_list = tasks_list.block(
             Block::default()
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
                 .title("Tasks")
-                .title_style(Style::default().fg(self.theme.text))
-                .border_style(Style::default().fg(self.theme.border)),
+                .title_style(title_style)
+                .border_style(border_style),
         );
 
         // Update scrollbar state with current position and viewport info
         let available_height = rect.height.saturating_sub(2) as usize;
+        self.viewport_height = available_height;
         let current_position = self.list_state.selected().unwrap_or(0);
         self.scrollbar_helper
             .update_state(total_items, current_position, Some(available_height));
@@ -645,5 +818,233 @@ impl Component for TaskListComponent {
 
         // Render scrollbar using helper
         self.scrollbar_helper.render(f, scrollbar_area, self.theme.text_muted);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crossterm::event::KeyModifiers;
+
+    fn make_tasks(count: usize, due_date: &str, prefix: &str) -> Vec<task::Model> {
+        (0..count)
+            .map(|i| task::Model {
+                uuid: Uuid::new_v4(),
+                backend_uuid: Uuid::new_v4(),
+                remote_id: format!("remote-{prefix}-{i}"),
+                content: format!("{prefix} {i}"),
+                description: None,
+                project_uuid: Uuid::new_v4(),
+                section_uuid: None,
+                parent_uuid: None,
+                priority: 1,
+                order_index: i as i32,
+                due_date: Some(due_date.to_string()),
+                due_datetime: None,
+                is_recurring: false,
+                deadline: None,
+                duration: None,
+                is_completed: false,
+                is_deleted: false,
+            })
+            .collect()
+    }
+
+    fn component_with(tasks: Vec<task::Model>, viewport_height: usize) -> TaskListComponent {
+        let mut component = TaskListComponent::new();
+        component.update_data(tasks, Vec::new(), Vec::new(), Vec::new(), SidebarSelection::Today);
+        component.viewport_height = viewport_height;
+        component
+    }
+
+    fn press(component: &mut TaskListComponent, code: KeyCode) {
+        component.handle_key_events(KeyEvent::new(code, KeyModifiers::NONE));
+    }
+
+    fn selected_content(component: &TaskListComponent) -> String {
+        component.get_selected_task().expect("a task is selected").content.clone()
+    }
+
+    #[test]
+    fn page_down_keeps_cursor_on_the_same_screen_row() {
+        // Today view layout: one "Today" header row, then one row per task.
+        let mut component = component_with(make_tasks(30, &datetime::format_today(), "task"), 10);
+        assert_eq!(component.items.len(), 31);
+
+        // The cursor starts on "task 0" (screen row 1, right under the header).
+        press(&mut component, KeyCode::PageDown);
+        assert_eq!(component.list_state.offset(), 10);
+        assert_eq!(selected_content(&component), "task 10");
+
+        press(&mut component, KeyCode::PageDown);
+        assert_eq!(component.list_state.offset(), 20);
+        assert_eq!(selected_content(&component), "task 20");
+
+        // The last full page starts at offset 21; scrolling clamps to it.
+        press(&mut component, KeyCode::PageDown);
+        assert_eq!(component.list_state.offset(), 21);
+        assert_eq!(selected_content(&component), "task 21");
+
+        // Paging on the last page moves the cursor to the last task instead.
+        press(&mut component, KeyCode::PageDown);
+        assert_eq!(component.list_state.offset(), 21);
+        assert_eq!(selected_content(&component), "task 29");
+    }
+
+    #[test]
+    fn page_up_keeps_cursor_on_the_same_screen_row() {
+        let mut component = component_with(make_tasks(30, &datetime::format_today(), "task"), 10);
+
+        // Walk down two pages first: offset 20, cursor on "task 20".
+        press(&mut component, KeyCode::PageDown);
+        press(&mut component, KeyCode::PageDown);
+        assert_eq!(component.list_state.offset(), 20);
+        assert_eq!(selected_content(&component), "task 20");
+
+        press(&mut component, KeyCode::PageUp);
+        assert_eq!(component.list_state.offset(), 10);
+        assert_eq!(selected_content(&component), "task 10");
+
+        press(&mut component, KeyCode::PageUp);
+        assert_eq!(component.list_state.offset(), 0);
+        assert_eq!(selected_content(&component), "task 0");
+
+        // Paging on the first page moves the cursor to the first task instead.
+        press(&mut component, KeyCode::PageUp);
+        assert_eq!(component.list_state.offset(), 0);
+        assert_eq!(selected_content(&component), "task 0");
+    }
+
+    #[test]
+    fn page_keys_jump_to_ends_when_the_list_fits_one_screen() {
+        let mut component = component_with(make_tasks(5, &datetime::format_today(), "task"), 10);
+        assert_eq!(component.items.len(), 6);
+
+        press(&mut component, KeyCode::PageDown);
+        assert_eq!(component.list_state.offset(), 0);
+        assert_eq!(selected_content(&component), "task 4");
+
+        press(&mut component, KeyCode::PageUp);
+        assert_eq!(component.list_state.offset(), 0);
+        assert_eq!(selected_content(&component), "task 0");
+    }
+
+    #[test]
+    fn page_keys_before_the_first_render_jump_to_ends() {
+        // viewport_height is unknown until the first render; paging must
+        // degrade to the edge behaviour instead of mis-scrolling.
+        let mut component = component_with(make_tasks(30, &datetime::format_today(), "task"), 0);
+
+        press(&mut component, KeyCode::PageDown);
+        assert_eq!(selected_content(&component), "task 29");
+
+        press(&mut component, KeyCode::PageUp);
+        assert_eq!(selected_content(&component), "task 0");
+    }
+
+    #[test]
+    fn page_keys_snap_the_cursor_onto_a_task_around_headers() {
+        // Two overdue and two due-today tasks produce:
+        // [Overdue header, overdue 0, overdue 1, separator, Today header, today 0, today 1]
+        let mut tasks = make_tasks(2, &datetime::format_date_with_offset(-1), "overdue");
+        tasks.extend(make_tasks(2, &datetime::format_today(), "today"));
+        let mut component = component_with(tasks, 3);
+        assert_eq!(component.items.len(), 7);
+
+        // The cursor starts on "overdue 0" (screen row 1). Paging down lands
+        // its screen row on the "Today" header, so it snaps to the task
+        // below it (the paging direction).
+        press(&mut component, KeyCode::PageDown);
+        assert_eq!(component.list_state.offset(), 3);
+        assert_eq!(selected_content(&component), "today 0");
+
+        press(&mut component, KeyCode::PageDown);
+        assert_eq!(component.list_state.offset(), 4);
+        assert_eq!(selected_content(&component), "today 1");
+
+        // Paging back up: the cursor row lands on the separator and snaps
+        // to the task above it.
+        press(&mut component, KeyCode::PageUp);
+        assert_eq!(component.list_state.offset(), 1);
+        assert_eq!(selected_content(&component), "overdue 1");
+    }
+
+    #[test]
+    fn page_keys_do_nothing_without_tasks() {
+        let mut component = component_with(Vec::new(), 10);
+        assert!(component.items.is_empty());
+
+        press(&mut component, KeyCode::PageDown);
+        press(&mut component, KeyCode::PageUp);
+
+        assert_eq!(component.selected_index, 0);
+        assert!(component.list_state.selected().is_none());
+        assert_eq!(component.list_state.offset(), 0);
+        assert!(component.get_selected_task().is_none());
+    }
+
+    #[test]
+    fn keys_are_ignored_without_focus() {
+        let mut component = component_with(make_tasks(3, &datetime::format_today(), "task"), 10);
+        component.set_focused(false);
+
+        for code in [
+            KeyCode::Char('j'),
+            KeyCode::Char('k'),
+            KeyCode::Char('a'),
+            KeyCode::Char('t'),
+            KeyCode::End,
+            KeyCode::PageDown,
+        ] {
+            assert!(
+                matches!(
+                    component.handle_key_events(KeyEvent::new(code, KeyModifiers::NONE)),
+                    Action::None
+                ),
+                "{code:?} should be ignored while the task list has no focus"
+            );
+        }
+        assert_eq!(selected_content(&component), "task 0", "the cursor must not move");
+    }
+
+    #[test]
+    fn home_and_end_jump_to_the_first_and_last_task() {
+        let mut component = component_with(make_tasks(3, &datetime::format_today(), "task"), 10);
+
+        press(&mut component, KeyCode::End);
+        assert_eq!(selected_content(&component), "task 2");
+
+        press(&mut component, KeyCode::Home);
+        assert_eq!(selected_content(&component), "task 0");
+    }
+
+    #[test]
+    fn due_date_keys_act_on_the_selected_task() {
+        let mut component = component_with(make_tasks(2, &datetime::format_today(), "task"), 10);
+        press(&mut component, KeyCode::Char('j')); // cursor on "task 1"
+
+        let action = component.handle_key_events(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        let selected_uuid = component.get_selected_task().expect("a task is selected").uuid;
+        assert!(
+            matches!(action, Action::SetTaskDue(uuid, Due::Today) if uuid == selected_uuid),
+            "'t' should set the selected task due today, got {action:?}"
+        );
+
+        let action = component.handle_key_events(KeyEvent::new(KeyCode::Char('W'), KeyModifiers::NONE));
+        assert!(
+            matches!(action, Action::SetTaskDue(_, Due::Weekend)),
+            "'W' should set the selected task due next Saturday, got {action:?}"
+        );
+    }
+
+    #[test]
+    fn due_date_keys_explain_themselves_without_a_selected_task() {
+        let mut component = component_with(Vec::new(), 10);
+
+        let action = component.handle_key_events(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE));
+        assert!(
+            matches!(action, Action::ShowDialog(DialogType::Info(_))),
+            "'w' without a task should open an info dialog, got {action:?}"
+        );
     }
 }

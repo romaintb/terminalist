@@ -7,8 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Panel focus** - `Tab`/`Shift+Tab` switches the keyboard focus between the sidebar and the task list. The focused panel's border and title are highlighted, and a mouse click moves the focus to the panel it lands in.
+- **Sidebar paging and jumping** - `PageUp`/`PageDown` scroll the sidebar by one page, keeping the cursor on its screen row; `Home`/`End` jump to its first/last entry. Same behaviour as the task list.
+- **Task list jumping** - `Home`/`End` jump to the first/last task.
+- **Task list paging** - `PageUp`/`PageDown` (fn+↑/↓ on macOS) scroll the task list by one page and keep the cursor on its screen row; on the first/last page the cursor jumps to the first/last task.
 ### Fixed
 - **Task creation in the Inbox failed** - Creating a task with "None (Inbox)" selected no longer sends an empty `project_id` to Todoist; the task lands in the Inbox as intended.
+
+### Changed
+- **Sidebar navigation** - `j`/`k` and `↓`/`↑` move the sidebar cursor, exactly like the task list. The sidebar-specific `J`/`K` and `Shift+↓`/`Shift+↑` are gone.
+- **Management keys are contextual** - `a`, `e` and `d` act on the focused panel: with the task list focused they manage the selected task, with the sidebar focused they manage the project or label under the cursor (`a` on the sidebar always creates a project). The uppercase `A`/`E`/`D` are gone.
+- **Strict panel focus** - Panel keys only reach the focused panel; global keys (`b`, `q`, `r`, `R` in debug mode, `/`, `?`, `G`, `Esc`, `Ctrl+C`) work either way.
+
+### Fixed
+- **Key releases counted as presses** - Only key presses reach the UI now; terminals that also report key releases (Windows, kitty) no longer fire every binding twice.
+
+### Removed
+- **`J`/`K` and `Shift+↓`/`Shift+↑`** - Sidebar navigation moved to `j`/`k` and `↓`/`↑` under panel focus.
+- **`A`/`E`/`D`** - Project and label management moved to the contextual `a`/`e`/`d` under panel focus.
 
 ## [0.6.1] - 2026-11-23
 
