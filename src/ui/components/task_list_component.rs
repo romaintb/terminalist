@@ -4,6 +4,8 @@
 //! It supports multiple view modes (Today, Tomorrow, Upcoming, Projects, Labels) and
 //! handles task selection, keyboard navigation, and user interactions.
 
+use std::collections::{HashMap, HashSet};
+
 use crate::config::DisplayConfig;
 use crate::constants::{HEADER_OVERDUE, HEADER_TODAY, HEADER_TOMORROW, UI_NO_TASK_SELECTED_DUE_DATE};
 use crate::entities::{label, project, section, task};
@@ -58,6 +60,10 @@ pub struct TaskListComponent {
     /// `AppComponent` on every event; the focused panel draws an accent border.
     /// Defaults to `true` so the task list owns the keyboard on startup.
     focused: bool,
+    /// Subtask lists the user expanded, per view. A view or task missing from
+    /// the map is collapsed; entries survive reloads and view switches, like
+    /// Todoist's per-device memory of expanded subtask lists.
+    expanded_tasks: HashMap<SidebarSelection, HashSet<Uuid>>,
     theme: Theme,
 }
 
@@ -82,6 +88,7 @@ impl TaskListComponent {
             scrollbar_helper: ScrollbarHelper::new(),
             viewport_height: 0,
             focused: true,
+            expanded_tasks: HashMap::new(),
             theme: Theme::default(),
         }
     }
@@ -289,7 +296,6 @@ impl TaskListComponent {
     /// Build items for Project view (with section headers)
     fn build_project_items(&mut self, project_id: &Uuid) {
         use crate::ui::components::task_list_item_component::{HeaderItem, SeparatorItem};
-        use std::collections::{HashMap, HashSet};
 
         // Get sections for the current project
         let project_sections: Vec<_> = self
@@ -357,6 +363,9 @@ impl TaskListComponent {
         // Calculate child count
         let child_count = self.get_child_task_count(&task.uuid);
 
+        // A collapsed task keeps its subtasks hidden behind its chevron.
+        let expanded = self.is_expanded(&task.uuid);
+
         // Resolve the task's project name once, at build time
         let project_name = self
             .projects
@@ -366,8 +375,13 @@ impl TaskListComponent {
 
         // Create and add the task item
         // TODO: Load task-label relationships from database
-        let task_item = TaskItem::new(task.clone(), depth, child_count, project_name, Vec::new());
+        let task_item = TaskItem::new(task.clone(), depth, child_count, expanded, project_name, Vec::new());
         self.items.push(TaskListItemType::Task(Box::new(task_item)));
+
+        // Collapsed: the subtask list stays hidden until the task is expanded
+        if !expanded {
+            return;
+        }
 
         // Find and add children
         let task_id = task.uuid;
@@ -519,6 +533,43 @@ impl TaskListComponent {
     /// Get child task count for a parent task
     fn get_child_task_count(&self, parent_id: &Uuid) -> usize {
         self.tasks.iter().filter(|t| t.parent_uuid.as_ref() == Some(parent_id)).count()
+    }
+
+    /// Whether the current view shows `task_uuid`'s subtask list.
+    fn is_expanded(&self, task_uuid: &Uuid) -> bool {
+        self.expanded_tasks
+            .get(&self.sidebar_selection)
+            .is_some_and(|expanded| expanded.contains(task_uuid))
+    }
+
+    /// Expand the selected task's subtask list in the current view.
+    ///
+    /// One press reveals one level: every child keeps its own collapsed state,
+    /// so grandchildren stay hidden until the child is expanded too.
+    fn expand_selected(&mut self) {
+        if let Some(uuid) = self.get_selected_task().map(|task| task.uuid) {
+            if self.get_child_task_count(&uuid) > 0 && !self.is_expanded(&uuid) {
+                self.expanded_tasks.entry(self.sidebar_selection).or_default().insert(uuid);
+                self.build_item_list();
+                self.update_list_state();
+            }
+        }
+    }
+
+    /// Collapse the selected task's subtask list in the current view.
+    ///
+    /// Expansion entries deeper in the tree are kept, so expanding the task
+    /// again restores its sub-lists the way they were.
+    fn collapse_selected(&mut self) {
+        if let Some(uuid) = self.get_selected_task().map(|task| task.uuid) {
+            if self.is_expanded(&uuid) {
+                if let Some(expanded) = self.expanded_tasks.get_mut(&self.sidebar_selection) {
+                    expanded.remove(&uuid);
+                }
+                self.build_item_list();
+                self.update_list_state();
+            }
+        }
     }
 
     /// Create the list items for rendering
@@ -688,6 +739,14 @@ impl Component for TaskListComponent {
                     self.selected_index = selectable_count - 1;
                     self.update_list_state();
                 }
+                Action::None
+            }
+            KeyCode::Right => {
+                self.expand_selected();
+                Action::None
+            }
+            KeyCode::Left => {
+                self.collapse_selected();
                 Action::None
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
@@ -1046,5 +1105,157 @@ mod tests {
             matches!(action, Action::ShowDialog(DialogType::Info(_))),
             "'w' without a task should open an info dialog, got {action:?}"
         );
+    }
+
+    fn make_task(content: &str, parent_uuid: Option<Uuid>) -> task::Model {
+        let mut task = make_tasks(1, &datetime::format_today(), content).remove(0);
+        task.content = content.to_string();
+        task.remote_id = content.to_string();
+        task.parent_uuid = parent_uuid;
+        task
+    }
+
+    /// parent → child → grandchild, plus an unrelated root leaf task,
+    /// all in one project and all due today.
+    fn make_task_tree() -> Vec<task::Model> {
+        let project_uuid = Uuid::new_v4();
+        let mut parent = make_task("parent", None);
+        let mut child = make_task("child", Some(parent.uuid));
+        let mut grandchild = make_task("grandchild", Some(child.uuid));
+        let mut leaf = make_task("leaf", None);
+        for task in [&mut parent, &mut child, &mut grandchild, &mut leaf] {
+            task.project_uuid = project_uuid;
+        }
+        vec![parent, child, grandchild, leaf]
+    }
+
+    fn task_contents(component: &TaskListComponent) -> Vec<String> {
+        component
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                TaskListItemType::Task(task_item) => Some(task_item.task.content.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn subtasks_start_collapsed() {
+        let component = component_with(make_task_tree(), 10);
+
+        // Only the root tasks show; the parent carries the collapsed-subtasks chevron.
+        assert_eq!(task_contents(&component), vec!["parent", "leaf"]);
+        let parent = component
+            .items
+            .iter()
+            .find_map(|item| match item {
+                TaskListItemType::Task(task_item) if task_item.task.content == "parent" => Some(task_item),
+                _ => None,
+            })
+            .expect("the parent is rendered");
+        assert_eq!(parent.child_count, 1);
+        assert!(!parent.expanded);
+    }
+
+    #[test]
+    fn right_expands_one_level_at_a_time() {
+        let mut component = component_with(make_task_tree(), 10);
+
+        press(&mut component, KeyCode::Right);
+        assert_eq!(task_contents(&component), vec!["parent", "child", "leaf"]);
+        // The child still hides the grandchild, and the cursor stays on the parent.
+        assert_eq!(selected_content(&component), "parent");
+
+        // Expanding an already-expanded parent changes nothing.
+        press(&mut component, KeyCode::Right);
+        assert_eq!(task_contents(&component), vec!["parent", "child", "leaf"]);
+
+        // Expanding the child reveals the grandchild: one level per press.
+        press(&mut component, KeyCode::Down);
+        assert_eq!(selected_content(&component), "child");
+        press(&mut component, KeyCode::Right);
+        assert_eq!(task_contents(&component), vec!["parent", "child", "grandchild", "leaf"]);
+    }
+
+    #[test]
+    fn left_collapses_the_subtask_list() {
+        let mut component = component_with(make_task_tree(), 10);
+        press(&mut component, KeyCode::Right);
+        press(&mut component, KeyCode::Down);
+        press(&mut component, KeyCode::Right);
+        assert_eq!(task_contents(&component), vec!["parent", "child", "grandchild", "leaf"]);
+
+        // Collapsing the parent hides the child and grandchild with it,
+        // and the cursor stays on the parent.
+        press(&mut component, KeyCode::Up);
+        press(&mut component, KeyCode::Left);
+        assert_eq!(task_contents(&component), vec!["parent", "leaf"]);
+        assert_eq!(selected_content(&component), "parent");
+
+        // Expanding again restores the remembered sub-lists: the child is
+        // still expanded, so the grandchild shows immediately.
+        press(&mut component, KeyCode::Right);
+        assert_eq!(task_contents(&component), vec!["parent", "child", "grandchild", "leaf"]);
+    }
+
+    #[test]
+    fn left_and_right_do_nothing_on_a_leaf() {
+        let mut component = component_with(make_task_tree(), 10);
+
+        // A task without subtasks ignores both keys.
+        press(&mut component, KeyCode::Down);
+        assert_eq!(selected_content(&component), "leaf");
+        press(&mut component, KeyCode::Right);
+        press(&mut component, KeyCode::Left);
+        assert_eq!(task_contents(&component), vec!["parent", "leaf"]);
+        assert_eq!(selected_content(&component), "leaf");
+
+        // Left on an already-collapsed parent changes nothing either.
+        press(&mut component, KeyCode::Up);
+        press(&mut component, KeyCode::Left);
+        assert_eq!(task_contents(&component), vec!["parent", "leaf"]);
+    }
+
+    #[test]
+    fn expansion_state_is_per_view() {
+        let tasks = make_task_tree();
+        let project_uuid = tasks[0].project_uuid;
+        let mut component = TaskListComponent::new();
+
+        component.update_data(
+            tasks.clone(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            SidebarSelection::Today,
+        );
+        press(&mut component, KeyCode::Right);
+        assert_eq!(task_contents(&component), vec!["parent", "child", "leaf"]);
+
+        // The same task in its project view stays collapsed there.
+        component.update_data(
+            tasks.clone(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            SidebarSelection::Project(project_uuid),
+        );
+        assert_eq!(task_contents(&component), vec!["parent", "leaf"]);
+
+        // Back in Today, the expansion is remembered.
+        component.update_data(tasks, Vec::new(), Vec::new(), Vec::new(), SidebarSelection::Today);
+        assert_eq!(task_contents(&component), vec!["parent", "child", "leaf"]);
+    }
+
+    #[test]
+    fn expansion_survives_a_data_reload() {
+        let tasks = make_task_tree();
+        let mut component = component_with(tasks.clone(), 10);
+        press(&mut component, KeyCode::Right);
+
+        // A background sync rebuilds the list without touching the expansion state.
+        component.update_data(tasks, Vec::new(), Vec::new(), Vec::new(), SidebarSelection::Today);
+        assert_eq!(task_contents(&component), vec!["parent", "child", "leaf"]);
     }
 }
