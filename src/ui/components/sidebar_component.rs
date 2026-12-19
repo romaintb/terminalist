@@ -9,8 +9,12 @@ use crate::theme::Theme;
 use crate::ui::components::scrollbar_helper::ScrollbarHelper;
 use crate::ui::components::sidebar_item_component::{SidebarItem, SidebarItemType};
 use crate::ui::core::SidebarSelection;
-use crate::ui::core::{actions::Action, Component};
+use crate::ui::core::{
+    actions::{Action, DialogType},
+    Component,
+};
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use log::info;
 use ratatui::{
     layout::Rect,
     style::Style,
@@ -19,6 +23,17 @@ use ratatui::{
 };
 use std::collections::HashMap;
 use uuid::Uuid;
+
+/// What the sidebar is pointing at, resolved to the item itself. Both 'd' and 'e'
+/// need the same five-way answer and differ only in what they do with it.
+enum Selected<'a> {
+    Project(&'a project::Model),
+    Label(&'a label::Model),
+    /// A built-in view, named as it appears in "Cannot delete the {} view".
+    View(&'static str),
+    /// A project or label slot whose index no longer resolves. Names which one.
+    Missing(&'static str),
+}
 
 /// Navigation sidebar component for switching between views, projects, and labels.
 ///
@@ -42,6 +57,12 @@ pub struct SidebarComponent {
     list_state: ListState,
     scroll_position: usize, // Virtual scroll position for view
     scrollbar_helper: ScrollbarHelper,
+    /// Height of the scrollable sidebar area in rows, refreshed on every render.
+    /// The paging keys use it to scroll by exactly one viewport.
+    viewport_height: usize,
+    /// Whether the sidebar currently owns the keyboard. Synced from `AppComponent`
+    /// on every event; the focused panel draws an accent border.
+    focused: bool,
     theme: Theme,
 }
 
@@ -64,12 +85,19 @@ impl SidebarComponent {
             list_state,
             scroll_position: 0,
             scrollbar_helper: ScrollbarHelper::new(),
+            viewport_height: 0,
+            focused: false,
             theme: Theme::default(),
         }
     }
 
     pub fn update_theme(&mut self, theme: Theme) {
         self.theme = theme;
+    }
+
+    /// Whether the sidebar currently owns the keyboard.
+    pub fn set_focused(&mut self, focused: bool) {
+        self.focused = focused;
     }
 
     pub fn update_data(&mut self, projects: Vec<project::Model>, labels: Vec<label::Model>) {
@@ -283,6 +311,167 @@ impl SidebarComponent {
         0
     }
 
+    /// What the sidebar selection points at, resolved against the loaded data.
+    /// A selection naming something the last sync dropped reads as `Missing`.
+    fn selected(&self) -> Selected<'_> {
+        match &self.selection {
+            SidebarSelection::Today => Selected::View("Today"),
+            SidebarSelection::Tomorrow => Selected::View("Tomorrow"),
+            SidebarSelection::Upcoming => Selected::View("Upcoming"),
+            SidebarSelection::Project(uuid) => match self.projects.iter().find(|p| p.uuid == *uuid) {
+                Some(project) => Selected::Project(project),
+                None => Selected::Missing("project"),
+            },
+            SidebarSelection::Label(uuid) => match self.labels.iter().find(|l| l.uuid == *uuid) {
+                Some(label) => Selected::Label(label),
+                None => Selected::Missing("label"),
+            },
+        }
+    }
+
+    /// The navigation selection of the item at `index`, if it is selectable.
+    fn selection_at(&self, index: usize) -> Option<SidebarSelection> {
+        let item = self.items.get(index)?;
+        if !item.is_selectable() {
+            return None;
+        }
+        item.get_selection()
+    }
+
+    /// Move the cursor to the next selectable item, wrapping around.
+    fn select_next(&mut self) -> Action {
+        let current_index = self.list_state.selected().unwrap_or(0);
+        for offset in 1..=self.items.len() {
+            let next_index = (current_index + offset) % self.items.len();
+            if let Some(selection) = self.selection_at(next_index) {
+                self.list_state.select(Some(next_index));
+                return Action::NavigateToSidebar(selection);
+            }
+        }
+        Action::None
+    }
+
+    /// Move the cursor to the previous selectable item, wrapping around.
+    fn select_previous(&mut self) -> Action {
+        let current_index = self.list_state.selected().unwrap_or(0);
+        for offset in 1..=self.items.len() {
+            let prev_index = if current_index >= offset {
+                current_index - offset
+            } else {
+                self.items.len() + current_index - offset
+            };
+            if let Some(selection) = self.selection_at(prev_index) {
+                self.list_state.select(Some(prev_index));
+                return Action::NavigateToSidebar(selection);
+            }
+        }
+        Action::None
+    }
+
+    /// Select the first selectable entry.
+    fn select_first(&mut self) -> Action {
+        let index = self.items.iter().position(|item| item.is_selectable());
+        index.map_or(Action::None, |index| self.select_at(index, None))
+    }
+
+    /// Select the last selectable entry.
+    fn select_last(&mut self) -> Action {
+        let index = self.items.iter().rposition(|item| item.is_selectable());
+        index.map_or(Action::None, |index| self.select_at(index, None))
+    }
+
+    /// Select the selectable entry closest to `target`, searching outward from it.
+    ///
+    /// Equidistant candidates resolve in favour of the `prefer_after` side (the
+    /// direction the list is paging towards), so the cursor never drifts against
+    /// the paging direction.
+    fn select_nearest(&mut self, target: usize, prefer_after: bool, new_offset: usize) -> Action {
+        let len = self.items.len();
+        for distance in 0..len {
+            let before = target.checked_sub(distance);
+            let after = target.checked_add(distance);
+            let (first, second) = if prefer_after { (after, before) } else { (before, after) };
+            for candidate in [first, second].into_iter().flatten() {
+                if candidate < len && self.items[candidate].is_selectable() {
+                    return self.select_at(candidate, Some(new_offset));
+                }
+            }
+        }
+        Action::None
+    }
+
+    /// Move the cursor to `index` and navigate to it, pinning the viewport to
+    /// `new_offset` when the call is paging the list.
+    fn select_at(&mut self, index: usize, new_offset: Option<usize>) -> Action {
+        if let Some(selection) = self.selection_at(index) {
+            self.list_state.select(Some(index));
+            if let Some(offset) = new_offset {
+                *self.list_state.offset_mut() = offset;
+            }
+            return Action::NavigateToSidebar(selection);
+        }
+        Action::None
+    }
+
+    /// Scroll the sidebar one viewport page up (PageUp).
+    ///
+    /// The cursor stays on its screen row while the list scrolls under it; once
+    /// the first page is reached, further paging moves the cursor to the first
+    /// selectable entry instead.
+    fn page_up(&mut self) -> Action {
+        let total = self.total_items();
+        if total == 0 {
+            return Action::None;
+        }
+
+        let viewport_height = self.viewport_height;
+        let offset = self.list_state.offset();
+        // Clamp so a stale offset (e.g. after the list shrank) cannot page past the end.
+        let max_offset = total.saturating_sub(viewport_height);
+        let new_offset = offset.saturating_sub(viewport_height).min(max_offset);
+
+        if new_offset == offset {
+            // Already on the first page (or the viewport is not known yet):
+            // move the cursor to the first selectable entry.
+            return self.select_first();
+        }
+
+        // Keep the cursor on its screen row, snapping to the closest selectable
+        // entry when the target row is not selectable.
+        let screen_row = self.list_state.selected().unwrap_or(0).saturating_sub(offset);
+        let target = (new_offset + screen_row).min(total - 1);
+        self.select_nearest(target, false, new_offset)
+    }
+
+    /// Scroll the sidebar one viewport page down (PageDown).
+    ///
+    /// The cursor stays on its screen row while the list scrolls under it; once
+    /// the last page is reached, further paging moves the cursor to the last
+    /// selectable entry instead.
+    fn page_down(&mut self) -> Action {
+        let total = self.total_items();
+        if total == 0 {
+            return Action::None;
+        }
+
+        let viewport_height = self.viewport_height;
+        let offset = self.list_state.offset();
+        let max_offset = total.saturating_sub(viewport_height);
+        let new_offset = offset.saturating_add(viewport_height).min(max_offset);
+
+        if new_offset == offset {
+            // Already on the last page (or the viewport is not known yet):
+            // move the cursor to the last selectable entry.
+            return self.select_last();
+        }
+
+        // Keep the cursor on its screen row, snapping to the closest selectable
+        // entry when the target row is not selectable.
+        let screen_row = self.list_state.selected().unwrap_or(0).saturating_sub(offset);
+        let target = (new_offset + screen_row).min(total - 1);
+        self.select_nearest(target, true, new_offset)
+    }
+
     /// Handle mouse events
     pub fn handle_mouse(&mut self, mouse: MouseEvent, area: Rect) -> Action {
         // Check if mouse is within the sidebar area
@@ -315,42 +504,8 @@ impl SidebarComponent {
                 }
             }
             // Mouse wheel for navigation (move selection like task list)
-            MouseEventKind::ScrollUp => {
-                let current_index = self.list_state.selected().unwrap_or(0);
-                // Find previous selectable item
-                for offset in 1..=self.items.len() {
-                    let prev_index = if current_index >= offset {
-                        current_index - offset
-                    } else {
-                        self.items.len() + current_index - offset
-                    };
-                    if let Some(item) = self.items.get(prev_index) {
-                        if item.is_selectable() {
-                            if let Some(selection) = item.get_selection() {
-                                self.list_state.select(Some(prev_index));
-                                return Action::NavigateToSidebar(selection);
-                            }
-                        }
-                    }
-                }
-                Action::None
-            }
-            MouseEventKind::ScrollDown => {
-                let current_index = self.list_state.selected().unwrap_or(0);
-                // Find next selectable item
-                for offset in 1..=self.items.len() {
-                    let next_index = (current_index + offset) % self.items.len();
-                    if let Some(item) = self.items.get(next_index) {
-                        if item.is_selectable() {
-                            if let Some(selection) = item.get_selection() {
-                                self.list_state.select(Some(next_index));
-                                return Action::NavigateToSidebar(selection);
-                            }
-                        }
-                    }
-                }
-                Action::None
-            }
+            MouseEventKind::ScrollUp => self.select_previous(),
+            MouseEventKind::ScrollDown => self.select_next(),
             _ => Action::None,
         }
     }
@@ -359,6 +514,12 @@ impl SidebarComponent {
 impl Component for SidebarComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
         use crossterm::event::KeyModifiers;
+
+        // Strict focus: without it the sidebar ignores every key, and the event
+        // cascade falls through to the task list and the global bindings.
+        if !self.focused {
+            return Action::None;
+        }
 
         match key.code {
             KeyCode::Char('H') => {
@@ -383,46 +544,7 @@ impl Component for SidebarComponent {
                 }
                 Action::None
             }
-            KeyCode::Char('J') | KeyCode::Down if key.modifiers.contains(KeyModifiers::SHIFT) => {
-                // Move to next selectable item, skipping non-selectable items (folders)
-                let current_index = self.list_state.selected().unwrap_or(0);
-
-                // Search forward for next selectable item
-                for offset in 1..=self.items.len() {
-                    let next_index = (current_index + offset) % self.items.len();
-                    if let Some(item) = self.items.get(next_index) {
-                        if item.is_selectable() {
-                            if let Some(selection) = item.get_selection() {
-                                self.list_state.select(Some(next_index));
-                                return Action::NavigateToSidebar(selection);
-                            }
-                        }
-                    }
-                }
-                Action::None
-            }
-            KeyCode::Char('K') | KeyCode::Up if key.modifiers.contains(KeyModifiers::SHIFT) => {
-                // Move to previous selectable item, skipping non-selectable items (folders)
-                let current_index = self.list_state.selected().unwrap_or(0);
-
-                // Search backward for previous selectable item
-                for offset in 1..=self.items.len() {
-                    let prev_index = if current_index >= offset {
-                        current_index - offset
-                    } else {
-                        self.items.len() + current_index - offset
-                    };
-                    if let Some(item) = self.items.get(prev_index) {
-                        if item.is_selectable() {
-                            if let Some(selection) = item.get_selection() {
-                                self.list_state.select(Some(prev_index));
-                                return Action::NavigateToSidebar(selection);
-                            }
-                        }
-                    }
-                }
-                Action::None
-            }
+            // Ctrl+arrows scroll the viewport without moving the selection.
             KeyCode::Up if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.scroll_up();
                 Action::None
@@ -431,6 +553,75 @@ impl Component for SidebarComponent {
                 self.scroll_down();
                 Action::None
             }
+            KeyCode::Char('j') | KeyCode::Down => self.select_next(),
+            KeyCode::Char('k') | KeyCode::Up => self.select_previous(),
+            KeyCode::PageUp => self.page_up(),
+            KeyCode::PageDown => self.page_down(),
+            KeyCode::Home => self.select_first(),
+            KeyCode::End => self.select_last(),
+            // 'a' always creates a project, wherever the cursor sits: views and
+            // labels have nothing to create, and label creation has no key entry.
+            KeyCode::Char('a') => {
+                info!("Sidebar key: 'a' - opening project creation dialog");
+                Action::ShowDialog(DialogType::ProjectCreation)
+            }
+            KeyCode::Char('e') => match self.selected() {
+                Selected::Project(project) => {
+                    info!(
+                        "Sidebar key: 'e' - editing project '{}' (ID: {})",
+                        project.name, project.uuid
+                    );
+                    Action::ShowDialog(DialogType::ProjectEdit {
+                        project_uuid: project.uuid,
+                        name: project.name.clone(),
+                    })
+                }
+                Selected::Label(label) => {
+                    info!("Sidebar key: 'e' - editing label '{}' (ID: {})", label.name, label.uuid);
+                    Action::ShowDialog(DialogType::LabelEdit {
+                        label_uuid: label.uuid,
+                        name: label.name.clone(),
+                    })
+                }
+                Selected::View(view) => {
+                    info!("Sidebar key: 'e' - cannot edit {} view", view);
+                    Action::ShowDialog(DialogType::Info(format!("Cannot edit the {view} view")))
+                }
+                Selected::Missing(kind) => {
+                    info!("Sidebar key: 'e' - no {} selected (invalid index)", kind);
+                    Action::ShowDialog(DialogType::Error(format!("No {kind} selected to edit")))
+                }
+            },
+            KeyCode::Char('d') => match self.selected() {
+                Selected::Project(project) => {
+                    info!(
+                        "Sidebar key: 'd' - deleting project '{}' (ID: {})",
+                        project.name, project.uuid
+                    );
+                    Action::ShowDialog(DialogType::DeleteConfirmation {
+                        item_type: "project".to_string(),
+                        item_uuid: project.uuid,
+                    })
+                }
+                Selected::Label(label) => {
+                    info!(
+                        "Sidebar key: 'd' - deleting label '{}' (ID: {})",
+                        label.name, label.uuid
+                    );
+                    Action::ShowDialog(DialogType::DeleteConfirmation {
+                        item_type: "label".to_string(),
+                        item_uuid: label.uuid,
+                    })
+                }
+                Selected::View(view) => {
+                    info!("Sidebar key: 'd' - cannot delete {} view", view);
+                    Action::ShowDialog(DialogType::Info(format!("Cannot delete the {view} view")))
+                }
+                Selected::Missing(kind) => {
+                    info!("Sidebar key: 'd' - no {} selected (invalid index)", kind);
+                    Action::ShowDialog(DialogType::Error(format!("No {kind} selected to delete")))
+                }
+            },
             _ => Action::None,
         }
     }
@@ -467,9 +658,23 @@ impl Component for SidebarComponent {
 
         // Update scrollbar state with current position and viewport info
         let available_height = rect.height.saturating_sub(2) as usize;
+        self.viewport_height = available_height;
         let current_position = self.list_state.selected().unwrap_or(0);
         self.scrollbar_helper
             .update_state(total_items, current_position, Some(available_height));
+
+        // The focused panel announces itself with an accent border and title.
+        let (title_style, border_style) = if self.focused {
+            (
+                Style::default().fg(self.theme.accent),
+                Style::default().fg(self.theme.accent),
+            )
+        } else {
+            (
+                Style::default().fg(self.theme.text),
+                Style::default().fg(self.theme.border),
+            )
+        };
 
         let list = List::new(all_items)
             .block(
@@ -477,8 +682,8 @@ impl Component for SidebarComponent {
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
                     .title("Navigation")
-                    .title_style(Style::default().fg(self.theme.text))
-                    .border_style(Style::default().fg(self.theme.border)),
+                    .title_style(title_style)
+                    .border_style(border_style),
             )
             .style(Style::default().fg(self.theme.text));
 
@@ -486,5 +691,288 @@ impl Component for SidebarComponent {
 
         // Render scrollbar using helper
         self.scrollbar_helper.render(f, scrollbar_area, self.theme.text_muted);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crossterm::event::KeyModifiers;
+
+    fn project_model(name: &str) -> project::Model {
+        project::Model {
+            uuid: Uuid::new_v4(),
+            backend_uuid: Uuid::nil(),
+            remote_id: name.to_string(),
+            name: name.to_string(),
+            is_favorite: false,
+            is_inbox_project: false,
+            order_index: 0,
+            parent_uuid: None,
+        }
+    }
+
+    fn label_model(name: &str) -> label::Model {
+        label::Model {
+            uuid: Uuid::new_v4(),
+            backend_uuid: Uuid::nil(),
+            remote_id: name.to_string(),
+            name: name.to_string(),
+            order_index: 0,
+            is_favorite: false,
+        }
+    }
+
+    fn sidebar_with(projects: Vec<project::Model>, labels: Vec<label::Model>) -> SidebarComponent {
+        let mut sidebar = SidebarComponent::new();
+        sidebar.update_data(projects, labels);
+        sidebar.set_focused(true);
+        sidebar
+    }
+
+    fn press(sidebar: &mut SidebarComponent, code: KeyCode) -> Action {
+        sidebar.handle_key_events(KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    #[test]
+    fn keys_are_ignored_without_focus() {
+        let mut sidebar = sidebar_with(vec![project_model("Alpha")], Vec::new());
+        sidebar.set_focused(false);
+
+        for code in [
+            KeyCode::Char('j'),
+            KeyCode::Char('k'),
+            KeyCode::Char('a'),
+            KeyCode::Char('e'),
+            KeyCode::Char('d'),
+            KeyCode::PageDown,
+            KeyCode::Home,
+            KeyCode::End,
+        ] {
+            assert!(
+                matches!(press(&mut sidebar, code), Action::None),
+                "{code:?} should be ignored while the sidebar has no focus"
+            );
+        }
+        assert_eq!(sidebar.list_state.selected(), Some(0), "the cursor must not move");
+    }
+
+    #[test]
+    fn j_and_k_move_the_selection() {
+        let mut sidebar = sidebar_with(vec![project_model("Alpha"), project_model("Beta")], Vec::new());
+
+        // Items in display order: Today, Tomorrow, Upcoming, Alpha, Beta.
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('j')),
+            Action::NavigateToSidebar(SidebarSelection::Tomorrow)
+        ));
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Down),
+            Action::NavigateToSidebar(SidebarSelection::Upcoming)
+        ));
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Up),
+            Action::NavigateToSidebar(SidebarSelection::Tomorrow)
+        ));
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('k')),
+            Action::NavigateToSidebar(SidebarSelection::Today)
+        ));
+    }
+
+    #[test]
+    fn page_keys_keep_the_cursor_on_its_screen_row() {
+        let projects: Vec<project::Model> = (0..20).map(|i| project_model(&format!("P{i:02}"))).collect();
+        let last_uuid = projects[19].uuid;
+        let mut sidebar = sidebar_with(projects, Vec::new());
+        sidebar.viewport_height = 5;
+
+        // 3 views + 20 projects = 23 rows. The cursor starts on Today (row 0).
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::PageDown),
+            Action::NavigateToSidebar(_)
+        ));
+        assert_eq!(sidebar.list_state.offset(), 5);
+        assert_eq!(
+            sidebar.list_state.selected(),
+            Some(5),
+            "the cursor stays on its screen row"
+        );
+
+        press(&mut sidebar, KeyCode::PageDown);
+        assert_eq!(sidebar.list_state.offset(), 10);
+        assert_eq!(sidebar.list_state.selected(), Some(10));
+
+        // The last full page starts at offset 18; scrolling clamps to it.
+        press(&mut sidebar, KeyCode::PageDown);
+        assert_eq!(sidebar.list_state.offset(), 15);
+        press(&mut sidebar, KeyCode::PageDown);
+        assert_eq!(sidebar.list_state.offset(), 18);
+        assert_eq!(sidebar.list_state.selected(), Some(18));
+
+        // Paging on the last page moves the cursor to the last entry instead.
+        press(&mut sidebar, KeyCode::PageDown);
+        assert_eq!(sidebar.list_state.offset(), 18);
+        assert_eq!(sidebar.list_state.selected(), Some(22));
+        assert!(matches!(
+            sidebar.selection_at(22),
+            Some(SidebarSelection::Project(uuid)) if uuid == last_uuid
+        ));
+
+        // Paging back up keeps the cursor on its screen row (row 4).
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::PageUp),
+            Action::NavigateToSidebar(_)
+        ));
+        assert_eq!(sidebar.list_state.offset(), 13);
+        assert_eq!(sidebar.list_state.selected(), Some(17));
+
+        press(&mut sidebar, KeyCode::PageUp);
+        assert_eq!(sidebar.list_state.offset(), 8);
+        press(&mut sidebar, KeyCode::PageUp);
+        assert_eq!(sidebar.list_state.offset(), 3);
+        press(&mut sidebar, KeyCode::PageUp);
+        // Reaching the first page still keeps the cursor on its screen row...
+        assert_eq!(sidebar.list_state.offset(), 0);
+        assert_eq!(sidebar.list_state.selected(), Some(4));
+        // ...only further paging on it moves the cursor to Today.
+        press(&mut sidebar, KeyCode::PageUp);
+        assert_eq!(sidebar.list_state.selected(), Some(0));
+    }
+
+    #[test]
+    fn page_keys_jump_to_ends_when_the_list_fits_one_screen() {
+        let mut sidebar = sidebar_with(vec![project_model("Alpha")], Vec::new());
+        sidebar.viewport_height = 10;
+
+        // 4 items (3 views + 1 project) fit one screen: paging lands on the
+        // first/last entry.
+        press(&mut sidebar, KeyCode::PageDown);
+        assert_eq!(sidebar.list_state.selected(), Some(3));
+        press(&mut sidebar, KeyCode::PageUp);
+        assert_eq!(sidebar.list_state.selected(), Some(0));
+    }
+
+    #[test]
+    fn home_and_end_jump_to_the_first_and_last_entry() {
+        let projects: Vec<project::Model> = (0..10).map(|i| project_model(&format!("P{i:02}"))).collect();
+        let last_uuid = projects[9].uuid;
+        let mut sidebar = sidebar_with(projects, Vec::new());
+
+        // 3 views + 10 projects = 13 rows.
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::End),
+            Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == last_uuid
+        ));
+        assert_eq!(sidebar.list_state.selected(), Some(12));
+
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Home),
+            Action::NavigateToSidebar(SidebarSelection::Today)
+        ));
+        assert_eq!(sidebar.list_state.selected(), Some(0));
+    }
+
+    #[test]
+    fn h_and_l_collapse_and_expand_folders() {
+        let parent = project_model("Parent");
+        let mut child = project_model("Child");
+        child.parent_uuid = Some(parent.uuid);
+        let mut sidebar = sidebar_with(vec![parent, child], Vec::new());
+
+        // Cursor on the parent (index 3, after the three views).
+        sidebar.list_state.select(Some(3));
+        press(&mut sidebar, KeyCode::Char('H'));
+        assert_eq!(
+            sidebar.items.len(),
+            4,
+            "the child is hidden while the folder is collapsed"
+        );
+
+        press(&mut sidebar, KeyCode::Char('L'));
+        assert_eq!(sidebar.items.len(), 5, "the child is back once the folder is expanded");
+    }
+
+    #[test]
+    fn a_always_opens_project_creation() {
+        let alpha = project_model("Alpha");
+        let errand = label_model("Errand");
+        let mut sidebar = sidebar_with(vec![alpha.clone()], vec![errand.clone()]);
+
+        // From a view, from a project and from a label: always the project dialog.
+        for selection in [
+            SidebarSelection::Today,
+            SidebarSelection::Project(alpha.uuid),
+            SidebarSelection::Label(errand.uuid),
+        ] {
+            sidebar.selection = selection;
+            assert!(
+                matches!(
+                    press(&mut sidebar, KeyCode::Char('a')),
+                    Action::ShowDialog(DialogType::ProjectCreation)
+                ),
+                "'a' must open project creation from {selection:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn e_and_d_act_on_the_project_or_label_under_the_cursor() {
+        let alpha = project_model("Alpha");
+        let errand = label_model("Errand");
+        let mut sidebar = sidebar_with(vec![alpha.clone()], vec![errand.clone()]);
+
+        sidebar.selection = SidebarSelection::Project(alpha.uuid);
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('e')),
+            Action::ShowDialog(DialogType::ProjectEdit { project_uuid, .. }) if project_uuid == alpha.uuid
+        ));
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('d')),
+            Action::ShowDialog(DialogType::DeleteConfirmation { item_type, item_uuid })
+                if item_type == "project" && item_uuid == alpha.uuid
+        ));
+
+        sidebar.selection = SidebarSelection::Label(errand.uuid);
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('e')),
+            Action::ShowDialog(DialogType::LabelEdit { label_uuid, .. }) if label_uuid == errand.uuid
+        ));
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('d')),
+            Action::ShowDialog(DialogType::DeleteConfirmation { item_type, item_uuid })
+                if item_type == "label" && item_uuid == errand.uuid
+        ));
+    }
+
+    #[test]
+    fn e_and_d_on_a_view_explain_themselves() {
+        let mut sidebar = sidebar_with(Vec::new(), Vec::new());
+
+        sidebar.selection = SidebarSelection::Today;
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('e')),
+            Action::ShowDialog(DialogType::Info(message)) if message == "Cannot edit the Today view"
+        ));
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('d')),
+            Action::ShowDialog(DialogType::Info(message)) if message == "Cannot delete the Today view"
+        ));
+    }
+
+    #[test]
+    fn e_and_d_on_a_missing_selection_report_an_error() {
+        let mut sidebar = sidebar_with(Vec::new(), Vec::new());
+
+        // A project deleted from another client leaves the selection dangling.
+        sidebar.selection = SidebarSelection::Project(Uuid::new_v4());
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('e')),
+            Action::ShowDialog(DialogType::Error(message)) if message == "No project selected to edit"
+        ));
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('d')),
+            Action::ShowDialog(DialogType::Error(message)) if message == "No project selected to delete"
+        ));
     }
 }

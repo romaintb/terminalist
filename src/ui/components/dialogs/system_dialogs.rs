@@ -199,28 +199,26 @@ TERMINALIST - Todoist Terminal Client
 
 NAVIGATION
 ----------
-j/k         Navigate tasks (down/up)
-PageUp/Dn   Scroll tasks a page; on the first/last page the cursor
-            jumps to the first/last task
-J/K         Navigate sidebar entries (down/up)
+Tab         Switch the keyboard focus between the sidebar and the task list
+j/k, ↑/↓    Navigate the focused panel (down/up)
+PageUp/Dn   Scroll the focused panel a page; on the first/last page the
+            cursor jumps to the first/last entry
+Home/End    Jump to the first/last entry of the focused panel
 H/L         Collapse/expand the folder under the sidebar cursor
-Mouse       Click sidebar items or tasks, scroll wheel to scroll
-Enter       Select project/task or confirm action
+Mouse       Click to select a panel and focus it, scroll wheel to scroll
+Enter       Confirm action / toggle the selected task
 Esc         Close the dialog on screen, or quit if none is open
 
-PROJECT & LABEL MANAGEMENT
---------------------------
-A           Create new project
-E           Edit selected item (project or label)
-D           Delete selected item (project or label)
-
-TASK MANAGEMENT
---------------
+MANAGEMENT
+----------
+Management keys act on the focused panel:
+a           Create a task (task list) or a project (sidebar)
+e           Edit the selected task, or the project/label under the
+            sidebar cursor
+d           Delete the selected task, or the project/label under the
+            sidebar cursor (with confirmation)
 Space       Toggle the task: complete a pending one, restore a completed
             or deleted one
-a           Create new task
-e           Edit selected task
-d           Delete task (with confirmation), or restore a deleted one
 p           Cycle task priority
 t           Set task due date to today
 T           Set task due date to tomorrow
@@ -257,12 +255,15 @@ LAYOUT DETAILS
 --------------
 Left pane:  Views, projects and labels, with selection
 Right pane: Tasks for the selected sidebar entry
+Focus:      Tab moves the keyboard focus; the focused panel's
+            border and title are highlighted
 Help:       Modal overlay with scrollable content
 Sync:       Corner toast, it does not block the interface
 
 NOTES
 -----
 Tasks are ordered: pending, then completed, then deleted
+Labels are created in another Todoist client and arrive by sync
 
 Press 'Esc', '?' or 'h' to close this help panel
 ";

@@ -32,6 +32,6 @@ pub mod operations;
 pub mod task_manager;
 
 // Re-export core types for easier access from other modules
-pub use actions::{LoadKind, SidebarSelection};
+pub use actions::{Focus, LoadKind, SidebarSelection};
 pub use component::Component;
 pub use event_handler::EventType;

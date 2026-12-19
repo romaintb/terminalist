@@ -28,6 +28,18 @@ pub enum LoadKind {
     Background,
 }
 
+/// Which panel currently owns the keyboard.
+///
+/// Panel keys (navigation and management) only reach the focused panel; global
+/// keys work either way. `Tab` flips this, a mouse click moves it to the panel
+/// it lands in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Focus {
+    Sidebar,
+    #[default]
+    TaskList,
+}
+
 #[derive(Debug, Clone)]
 pub enum Action {
     // Navigation
@@ -94,6 +106,7 @@ pub enum Action {
 
     // UI operations
     ToggleSidebar,
+    ToggleFocus,
     ShowHelp(bool),
     ShowDialog(DialogType),
     HideDialog,

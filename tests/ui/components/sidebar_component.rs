@@ -25,6 +25,7 @@ fn selection_follows_its_project_across_a_reorder() {
     let beta = project_model("Beta");
 
     let mut sidebar = SidebarComponent::new();
+    sidebar.set_focused(true);
     sidebar.update_data(vec![alpha.clone(), beta.clone()], Vec::new());
     sidebar.selection = SidebarSelection::Project(beta.uuid);
 
@@ -33,7 +34,7 @@ fn selection_follows_its_project_across_a_reorder() {
 
     // Sorted display order is Today, Tomorrow, Upcoming, Alpha, Beta, so the item before the
     // cursor is Alpha only if the cursor is still on Beta.
-    let previous = sidebar.handle_key_events(KeyEvent::new(KeyCode::Char('K'), KeyModifiers::SHIFT));
+    let previous = sidebar.handle_key_events(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
     assert!(
         matches!(previous, Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == alpha.uuid),
         "expected the cursor to still be on Beta, got {previous:?}"

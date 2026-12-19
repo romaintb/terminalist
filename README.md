@@ -113,10 +113,10 @@ Essential keyboard shortcuts to get started:
 
 | Key | Action |
 |-----|--------|
-| `j/k` | Navigate tasks up/down |
-| `J/K` | Navigate projects up/down |
+| `Tab` | Switch focus between sidebar and task list |
+| `j/k` | Navigate the focused panel |
 | `Space` | Complete task |
-| `a` | Create new task |
+| `a` | Create a task (or a project, when the sidebar is focused) |
 | `/` | Search tasks |
 | `b` | Toggle sidebar |
 | `r` | Sync with Todoist |

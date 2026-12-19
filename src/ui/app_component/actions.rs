@@ -6,7 +6,7 @@ use super::AppComponent;
 use crate::constants::*;
 use crate::sync::SyncStatus;
 use crate::ui::components::toast::Toast;
-use crate::ui::core::actions::Action;
+use crate::ui::core::actions::{Action, Focus};
 use crate::ui::core::operations::Operation;
 use crate::ui::core::{LoadKind, SidebarSelection};
 use log::info;
@@ -17,6 +17,22 @@ impl AppComponent {
         match action {
             Action::ToggleSidebar => {
                 self.sidebar_visible = !self.sidebar_visible;
+                // Hiding the sidebar must not leave the keyboard focus on it.
+                if !self.sidebar_visible {
+                    self.focus = Focus::TaskList;
+                }
+                Action::None
+            }
+            Action::ToggleFocus => {
+                // With the sidebar hidden there is nothing to toggle: the focus
+                // stays on the task list.
+                if self.sidebar_visible {
+                    self.focus = match self.focus {
+                        Focus::Sidebar => Focus::TaskList,
+                        Focus::TaskList => Focus::Sidebar,
+                    };
+                    info!("Focus: panel focus switched to {:?}", self.focus);
+                }
                 Action::None
             }
             Action::Quit => {
