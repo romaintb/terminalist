@@ -5,7 +5,7 @@
 //! propagates everywhere that meaning is used. Colors are stored as `ratatui::style::Color`
 //! and serialized as plain strings (color names like `"blue"` or hex like `"#ff8000"`).
 //!
-//! Priority-flag colors (P1-P4) are intentionally not part of this theme: they're a fixed
+//! Priority-square colors (P1-P4) are intentionally not part of this theme: they're a fixed
 //! visual language, so they stay hardcoded in `ui::components::badge`.
 
 use ratatui::style::Color;

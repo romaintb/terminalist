@@ -19,6 +19,8 @@ Navigation keys act on the focused panel, except `J`/`K` which always navigate t
 - **`J/K`** Navigate the sidebar without moving focus
 - **`PageUp`/`PageDown`** (fn+↑/↓ on macOS) Scroll the focused panel by one page, keeping the cursor on its screen row; on the first/last page the cursor jumps to the first/last entry
 - **`Home`/`End`** Jump to the first/last entry of the focused panel
+- **`→`** Expand the subtasks of the selected task, one level per press; tasks with subtasks are marked by a `▸`/`▾` chevron on their left (collapsed by default)
+- **`←`** Collapse the subtasks of the selected task
 - **`H`** Collapse the folder under the sidebar cursor (always sidebar, without moving focus)
 - **`L`** Expand the folder under the sidebar cursor (always sidebar, without moving focus)
 - **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll
@@ -85,7 +87,7 @@ The uppercase **`A`**, **`E`** and **`D`** always perform these sidebar actions 
   - Configurable width via `sidebar_width` in config
   - Hidden and shown with `b`, and `sidebar_visible` sets the state at startup
   - Long project names are automatically truncated with ellipsis (…)
-  - Parent-child relationships clearly shown
+  - Subtasks indented under their parent with plain spaces
 - **Tasks List (Right)**: Shows tasks for the currently selected sidebar entry
   - Takes remaining width after the sidebar
   - Displays task content, priority, labels, and status
@@ -95,8 +97,7 @@ The uppercase **`A`**, **`E`** and **`D`** always perform these sidebar actions 
 
 ### Task Display Features
 Tasks are displayed with:
-- **Status Icons**: ☐ (pending), ☒ (completed), ✗ (deleted)
-- **Priority Flags**: a coloured flag before the content - ⚑ red (P1, urgent), ⚑ orange (P2, high), ⚑ blue (P3, medium), ⚐ white (P4, normal).
+- **Status Squares**: the square left of a task shows both its state and its priority - ■ red (P1, urgent), ■ orange (P2, high), ■ blue (P3, medium) or an uncolored ☐ outline (P4, normal) for active tasks; ☒ (completed), ✗ (deleted)
 - **Label Badges**: Colored badges showing task labels
 - **Task Content**: Truncated to fit the display width
 - **Completion Visual**: Completed tasks appear dimmed

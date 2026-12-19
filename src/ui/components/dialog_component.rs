@@ -497,8 +497,9 @@ impl DialogComponent {
                 // TODO: Load task-label relationships from database
                 let task_item = TaskItem::new(
                     task.clone(),
-                    0, // depth: 0 for search results (no indentation)
-                    0, // child_count: 0 for search results
+                    0,     // depth: 0 for search results (no indentation)
+                    0,     // child_count: 0 for search results
+                    false, // expanded: search results never show a subtask list
                     project_name,
                     Vec::new(),
                 );
