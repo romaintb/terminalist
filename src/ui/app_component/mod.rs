@@ -14,8 +14,8 @@ use crate::ui::core::{
     task_manager::{TaskId, TaskManager},
     Component,
 };
-use crate::ui::core::{LoadKind, SidebarSelection};
-use crossterm::event::KeyEvent;
+use crate::ui::core::{Focus, LoadKind, SidebarSelection};
+use crossterm::event::{KeyEvent, MouseEventKind};
 use log::info;
 use ratatui::{
     layout::{Constraint, Layout, Rect},
@@ -49,6 +49,10 @@ pub struct AppComponent {
     is_initial_sync: bool,
     last_sync_attempt: Option<Instant>,
     toast: Option<Toast>,
+
+    // Which panel owns the keyboard; the panels gate their keys and border
+    // styling on it.
+    focus: Focus,
 
     // Layout state
     sidebar_visible: bool,
@@ -88,6 +92,7 @@ impl AppComponent {
             is_initial_sync: false,
             last_sync_attempt: None,
             toast: None,
+            focus: Focus::default(),
             sidebar_width: 30, // Default width
             screen_width: 100, // Default width
             screen_height: 50, // Default height
@@ -106,6 +111,16 @@ impl AppComponent {
     /// Get total number of projects
     pub fn total_projects(&self) -> usize {
         self.state.projects.len()
+    }
+
+    /// Which panel currently owns the keyboard.
+    pub fn focus(&self) -> Focus {
+        self.focus
+    }
+
+    /// The dialog currently on screen, if any.
+    pub fn open_dialog(&self) -> Option<&DialogType> {
+        self.dialog.dialog_type.as_ref()
     }
 
     /// Trigger initial sync on startup (unless in debug mode)
@@ -160,6 +175,11 @@ impl AppComponent {
 
     /// Update all components with current data
     fn sync_component_data(&mut self) {
+        // Push the keyboard focus into the panels: they gate their key handling
+        // and their border styling on it.
+        self.sidebar.set_focused(self.focus == Focus::Sidebar);
+        self.task_list.set_focused(self.focus == Focus::TaskList);
+
         // Update sidebar
         self.sidebar.update_data(self.state.projects.clone(), self.state.labels.clone());
         self.sidebar.selection = self.state.sidebar_selection;
@@ -297,6 +317,15 @@ impl AppComponent {
         let action = match event_type {
             EventType::Mouse(mouse) => {
                 if !self.dialog.is_visible() {
+                    // A press moves the keyboard focus to the panel it lands in;
+                    // hovering and scrolling leave it alone.
+                    if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                        self.focus = if self.sidebar_visible && mouse.column < self.sidebar_width {
+                            Focus::Sidebar
+                        } else {
+                            Focus::TaskList
+                        };
+                    }
                     if self.sidebar_visible && mouse.column < self.sidebar_width {
                         // Mouse is in sidebar area
                         let sidebar_area = Rect::new(0, 0, self.sidebar_width, self.screen_height);
@@ -317,7 +346,8 @@ impl AppComponent {
                     // Dialog has priority when visible
                     self.dialog.handle_key_events(key)
                 } else {
-                    // Try sidebar first (for J/K navigation)
+                    // Panels get the key in cascade order; an unfocused panel
+                    // ignores it, so the key falls through to the next stop.
                     let sidebar_action = self.sidebar.handle_key_events(key);
 
                     if !matches!(sidebar_action, Action::None) {

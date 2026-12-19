@@ -2,16 +2,29 @@
 
 This document lists all available keyboard shortcuts and TUI controls.
 
+## Panel Focus
+
+The interface has two panels: the sidebar (views, projects, labels) and the task list. One of them owns the keyboard at any time; its border and title are highlighted in the accent colour.
+
+- **`Tab`** / **`Shift+Tab`** Switch the keyboard focus between the sidebar and the task list
+- Panel keys (navigation and management) act on the focused panel only; global keys work either way
+- **Mouse** A click on a panel moves the focus to it
+- Hiding the sidebar with `b` pulls the focus back to the task list
+
 ## Navigation
 
-- **`j/k`** or **`↓/↑`** Navigate between tasks (down/up)
-- **`PageUp`/`PageDown`** (fn+↑/↓ on macOS) Scroll the task list by one page, keeping the cursor on its screen row; on the first/last page the cursor jumps to the first/last task
-- **`J/K`** Navigate between sidebar entries (down/up)
+Navigation keys act on the focused panel:
+
+- **`j/k`** or **`↓/↑`** Navigate the focused panel (down/up)
+- **`PageUp`/`PageDown`** (fn+↑/↓ on macOS) Scroll the focused panel by one page, keeping the cursor on its screen row; on the first/last page the cursor jumps to the first/last entry
+- **`Home`/`End`** Jump to the first/last entry of the focused panel
 - **`H`** Collapse the folder under the sidebar cursor
 - **`L`** Expand the folder under the sidebar cursor
 - **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll
 
 ## Task Management
+
+Act with the task list focused:
 
 - **`Space`** or **`Enter`** Toggle the selected task. A pending task is completed, a completed or deleted one is restored.
 - **`a`** Create new task
@@ -25,9 +38,13 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ## Project and Label Management
 
-- **`A`** Create new project
-- **`E`** Edit the selected project or label
-- **`D`** Delete the selected project or label (with confirmation)
+Act with the sidebar focused:
+
+- **`a`** Create a new project
+- **`e`** Edit the project or label under the sidebar cursor
+- **`d`** Delete the project or label under the sidebar cursor (with confirmation)
+
+> Labels cannot be created from the keyboard. Create them in another Todoist client; they arrive by sync.
 
 ## System
 
@@ -69,6 +86,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **Tasks List (Right)**: Shows tasks for the currently selected sidebar entry
   - Takes remaining width after the sidebar
   - Displays task content, priority, labels, and status
+- **Focus Highlight**: The focused panel draws its border and title in the accent colour; `Tab` switches it
 - **Help Panel**: Modal overlay accessible with `?` or `h`
 - **Sync Toast**: Sync progress is shown in a corner toast, it does not block the interface
 
