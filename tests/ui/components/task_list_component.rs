@@ -1,7 +1,8 @@
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use terminalist::entities::{project, section, task};
-use terminalist::ui::components::task_list_item_component::TaskListItemType;
+use terminalist::ui::components::task_list_item_component::{TaskItem, TaskListItemType};
 use terminalist::ui::components::TaskListComponent;
-use terminalist::ui::core::SidebarSelection;
+use terminalist::ui::core::{Component, SidebarSelection};
 use uuid::Uuid;
 
 #[test]
@@ -137,4 +138,68 @@ fn test_select_task_re_anchors_the_cursor_after_a_reload() {
 
     component.select_task(second_uuid);
     assert_eq!(component.get_selected_task().map(|task| task.uuid), Some(second_uuid));
+}
+
+fn press(component: &mut TaskListComponent, code: KeyCode) {
+    component.handle_key_events(KeyEvent::new(code, KeyModifiers::NONE));
+}
+
+fn task_item<'a>(component: &'a TaskListComponent, content: &str) -> &'a TaskItem {
+    component
+        .items
+        .iter()
+        .find_map(|item| match item {
+            TaskListItemType::Task(task_item) if task_item.task.content == content => Some(task_item),
+            _ => None,
+        })
+        .expect("the task is rendered")
+}
+
+/// Subtask lists start collapsed behind a `▸ (N)` count on the parent;
+/// `→` reveals one level at a time, `←` hides the subtasks again.
+#[test]
+fn test_subtasks_collapse_and_expand_with_left_and_right() {
+    let project_uuid = Uuid::new_v4();
+    let parent = task_model(project_uuid, None, "parent");
+    let mut child = task_model(project_uuid, None, "child");
+    child.parent_uuid = Some(parent.uuid);
+    let mut grandchild = task_model(project_uuid, None, "grandchild");
+    grandchild.parent_uuid = Some(child.uuid);
+
+    let mut component = TaskListComponent::new();
+    component.update_data(
+        vec![parent, child, grandchild],
+        Vec::new(),
+        vec![project_model(project_uuid)],
+        Vec::new(),
+        SidebarSelection::Project(project_uuid),
+    );
+
+    // Collapsed by default: only the parent row, with its hidden subtask count.
+    assert_eq!(rendered_task_contents(&component), vec!["parent"]);
+    assert_eq!(task_item(&component, "parent").child_count, 1);
+    assert!(!task_item(&component, "parent").expanded);
+
+    // Right reveals the child, but the grandchild stays hidden.
+    press(&mut component, KeyCode::Right);
+    assert_eq!(rendered_task_contents(&component), vec!["parent", "child"]);
+    assert!(task_item(&component, "parent").expanded);
+    assert!(!task_item(&component, "child").expanded);
+
+    // Right on the child reveals the grandchild: one level per press.
+    press(&mut component, KeyCode::Down);
+    press(&mut component, KeyCode::Right);
+    assert_eq!(
+        rendered_task_contents(&component),
+        vec!["parent", "child", "grandchild"]
+    );
+
+    // Left on the child hides the grandchild again.
+    press(&mut component, KeyCode::Left);
+    assert_eq!(rendered_task_contents(&component), vec!["parent", "child"]);
+
+    // Left on the parent hides the whole subtask tree.
+    press(&mut component, KeyCode::Up);
+    press(&mut component, KeyCode::Left);
+    assert_eq!(rendered_task_contents(&component), vec!["parent"]);
 }

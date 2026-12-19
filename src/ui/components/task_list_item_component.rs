@@ -54,6 +54,8 @@ pub struct TaskItem {
     pub task: task::Model,
     pub depth: usize,
     pub child_count: usize,
+    /// Whether the task's own subtask list is currently shown underneath it.
+    pub expanded: bool,
     pub project_name: Option<String>,
     pub labels: Vec<crate::entities::label::Model>,
 }
@@ -63,6 +65,7 @@ impl TaskItem {
         task: task::Model,
         depth: usize,
         child_count: usize,
+        expanded: bool,
         project_name: Option<String>,
         labels: Vec<crate::entities::label::Model>,
     ) -> Self {
@@ -70,6 +73,7 @@ impl TaskItem {
             task,
             depth,
             child_count,
+            expanded,
             project_name,
             labels,
         }
@@ -150,9 +154,11 @@ impl ListItem for TaskItem {
         };
         line_spans.push(Span::styled(self.task.content.clone(), content_style));
 
-        // Child task count (for tasks with children)
+        // Subtask count with an expand/collapse arrow (for tasks with children).
+        // Matches Todoist, where the count on a parent is the subtask list's toggle.
         if self.child_count > 0 {
-            let progress_text = format!(" ({})", self.child_count);
+            let arrow = if self.expanded { "▾" } else { "▸" };
+            let progress_text = format!(" {arrow} ({})", self.child_count);
             let progress_style = Style::default().fg(theme.border_dim);
             line_spans.push(Span::styled(progress_text, progress_style));
         }
