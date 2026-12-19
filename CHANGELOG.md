@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Task list paging** - `PageUp`/`PageDown` (fn+↑/↓ on macOS) scroll the task list by one page and keep the cursor on its screen row; on the first/last page the cursor jumps to the first/last task.
+- **Collapsed subtask lists** - Subtasks start hidden; a `▸`/`▾` chevron on a task's left marks parents, and `→`/`←` expand and collapse them one level at a time. Which tasks are expanded is remembered per view, like Todoist.
+
+### Changed
+- **Merged status and priority markers** - The status square is now filled with the task's priority color (P1 red, P2 orange, P3 blue; P4 stays an uncolored outline), replacing the separate priority flag. Completed tasks keep the green `☒` cross.
+- **Plain-space subtask indent** - The `└─` tree connector in front of each subtask is gone; the hierarchy is shown by the indent alone, like Todoist.
+
 ### Fixed
 - **Task creation in the Inbox failed** - Creating a task with "None (Inbox)" selected no longer sends an empty `project_id` to Todoist; the task lands in the Inbox as intended.
 
