@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Task list paging** - `PageUp`/`PageDown` (fn+↑/↓ on macOS) scroll the task list by one page and keep the cursor on its screen row; on the first/last page the cursor jumps to the first/last task.
 ### Fixed
 - **Task creation in the Inbox failed** - Creating a task with "None (Inbox)" selected no longer sends an empty `project_id` to Todoist; the task lands in the Inbox as intended.
 
