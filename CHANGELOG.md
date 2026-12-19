@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Task creation in the Inbox failed** - Creating a task with "None (Inbox)" selected no longer sends an empty `project_id` to Todoist; the task lands in the Inbox as intended.
+
 ## [0.6.1] - 2026-11-23
 
 ### Fixed

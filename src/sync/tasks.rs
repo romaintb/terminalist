@@ -131,6 +131,8 @@ impl SyncService {
         let task_args = crate::backend::CreateTaskArgs {
             content: content.to_string(),
             description: None,
+            // None means "no project" (Inbox); the backend maps the empty
+            // sentinel to an omitted `project_id` API parameter.
             project_remote_id: remote_project_id.unwrap_or_default(),
             section_remote_id: None,
             parent_remote_id: None,

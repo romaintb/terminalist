@@ -97,6 +97,38 @@ impl TodoistBackend {
             order_index: api_section.section_order,
         }
     }
+
+    // Helper: Transform backend CreateTaskArgs → Todoist API CreateTaskArgs
+    fn create_task_args_to_todoist(args: CreateTaskArgs) -> todoist_api::CreateTaskArgs {
+        todoist_api::CreateTaskArgs {
+            content: args.content,
+            description: args.description,
+            // An empty project ID means "no project" (Inbox). The Todoist API
+            // rejects an empty string with INVALID_ARGUMENT_VALUE, so omit the
+            // parameter and let the API default the task to the Inbox.
+            project_id: if args.project_remote_id.is_empty() {
+                None
+            } else {
+                Some(args.project_remote_id)
+            },
+            section_id: args.section_remote_id,
+            parent_id: args.parent_remote_id,
+            priority: args.priority,
+            due_date: args.due_date,
+            due_datetime: args.due_datetime,
+            labels: Some(args.labels),
+            duration: args.duration.as_ref().and_then(|d| {
+                // CreateTaskArgs.duration is Option<i32> (just the amount)
+                let parts: Vec<&str> = d.split_whitespace().collect();
+                if !parts.is_empty() {
+                    parts[0].parse().ok()
+                } else {
+                    None
+                }
+            }),
+            ..Default::default()
+        }
+    }
 }
 
 #[async_trait]
@@ -211,27 +243,7 @@ impl Backend for TodoistBackend {
     }
 
     async fn create_task(&self, args: CreateTaskArgs) -> Result<BackendTask, BackendError> {
-        let todoist_args = todoist_api::CreateTaskArgs {
-            content: args.content,
-            description: args.description,
-            project_id: Some(args.project_remote_id),
-            section_id: args.section_remote_id,
-            parent_id: args.parent_remote_id,
-            priority: args.priority,
-            due_date: args.due_date,
-            due_datetime: args.due_datetime,
-            labels: Some(args.labels),
-            duration: args.duration.as_ref().and_then(|d| {
-                // CreateTaskArgs.duration is Option<i32> (just the amount)
-                let parts: Vec<&str> = d.split_whitespace().collect();
-                if !parts.is_empty() {
-                    parts[0].parse().ok()
-                } else {
-                    None
-                }
-            }),
-            ..Default::default()
-        };
+        let todoist_args = Self::create_task_args_to_todoist(args);
 
         let task = self.wrapper.create_task(&todoist_args).await.map_err(map_err)?;
         Ok(Self::task_to_backend(&task))
@@ -328,5 +340,41 @@ mod tests {
         let backend = TodoistBackend::task_to_backend(&task);
         assert_eq!(backend.due_date.as_deref(), Some("2026-11-20"));
         assert_eq!(backend.due_datetime.as_deref(), Some("2026-11-20T13:00:00"));
+    }
+
+    fn backend_create_task_args(project_remote_id: String) -> CreateTaskArgs {
+        CreateTaskArgs {
+            content: "Test".to_string(),
+            description: None,
+            project_remote_id,
+            section_remote_id: None,
+            parent_remote_id: None,
+            priority: None,
+            due_date: None,
+            due_datetime: None,
+            duration: None,
+            labels: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn create_task_without_project_omits_project_id() {
+        // "None (Inbox)" in the task dialog reaches the backend as an empty
+        // project ID; the API must receive no project_id at all so that the
+        // task lands in the Inbox instead of failing validation.
+        let todoist_args = TodoistBackend::create_task_args_to_todoist(backend_create_task_args(String::new()));
+        assert!(todoist_args.project_id.is_none());
+        let body = serde_json::to_string(&todoist_args).expect("args serialize");
+        assert!(
+            !body.contains("project_id"),
+            "project_id must be omitted from the request body: {body}"
+        );
+    }
+
+    #[test]
+    fn create_task_with_project_passes_project_id_through() {
+        let todoist_args =
+            TodoistBackend::create_task_args_to_todoist(backend_create_task_args("2312345678".to_string()));
+        assert_eq!(todoist_args.project_id.as_deref(), Some("2312345678"));
     }
 }
