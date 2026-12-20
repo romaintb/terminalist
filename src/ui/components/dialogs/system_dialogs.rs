@@ -200,6 +200,8 @@ TERMINALIST - Todoist Terminal Client
 NAVIGATION
 ----------
 j/k         Navigate tasks (down/up)
+PageUp/Dn   Scroll tasks a page; on the first/last page the cursor
+            jumps to the first/last task
 J/K         Navigate sidebar entries (down/up)
 H/L         Collapse/expand the folder under the sidebar cursor
 Mouse       Click sidebar items or tasks, scroll wheel to scroll

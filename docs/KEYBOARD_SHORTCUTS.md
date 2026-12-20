@@ -5,6 +5,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 ## Navigation
 
 - **`j/k`** or **`↓/↑`** Navigate between tasks (down/up)
+- **`PageUp`/`PageDown`** (fn+↑/↓ on macOS) Scroll the task list by one page, keeping the cursor on its screen row; on the first/last page the cursor jumps to the first/last task
 - **`J/K`** Navigate between sidebar entries (down/up)
 - **`H`** Collapse the folder under the sidebar cursor
 - **`L`** Expand the folder under the sidebar cursor
