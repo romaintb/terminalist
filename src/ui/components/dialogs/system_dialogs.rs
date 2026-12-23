@@ -204,8 +204,9 @@ PageUp/Dn   Scroll tasks a page; on the first/last page the cursor
             jumps to the first/last task
 ←/→         Collapse/expand the selected task's subtasks, one level
             per press (collapsed by default)
-J/K         Navigate sidebar entries (down/up)
-H/L         Collapse/expand the folder under the sidebar cursor
+J/K         Navigate sidebar entries (down/up); the cursor also stops
+            on the Labels and Projects group headers
+H/L         Collapse/expand the folder or group under the sidebar cursor
 Mouse       Click sidebar items or tasks, scroll wheel to scroll
 Enter       Select project/task or confirm action
 Esc         Close the dialog on screen, or quit if none is open
@@ -213,6 +214,8 @@ Esc         Close the dialog on screen, or quit if none is open
 PROJECT & LABEL MANAGEMENT
 --------------------------
 A           Create new project
+a           On the Projects/Labels group header in the sidebar: create
+            new project or label
 E           Edit selected item (project or label)
 D           Delete selected item (project or label)
 
@@ -257,7 +260,8 @@ TASK STATUS INDICATORS
 
 LAYOUT DETAILS
 --------------
-Left pane:  Views, projects and labels, with selection
+Left pane:  Inbox and views on top, labels and projects grouped under
+            collapsible Labels and Projects headers
 Right pane: Tasks for the selected sidebar entry
 Help:       Modal overlay with scrollable content
 Sync:       Corner toast, it does not block the interface

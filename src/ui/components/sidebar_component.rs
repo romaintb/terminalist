@@ -7,9 +7,9 @@
 use crate::entities::{label, project};
 use crate::theme::Theme;
 use crate::ui::components::scrollbar_helper::ScrollbarHelper;
-use crate::ui::components::sidebar_item_component::{SidebarItem, SidebarItemType};
-use crate::ui::core::SidebarSelection;
-use crate::ui::core::{actions::Action, Component};
+use crate::ui::components::sidebar_item_component::{GroupKind, SidebarItem, SidebarItemType};
+use crate::ui::core::actions::{Action, DialogType};
+use crate::ui::core::{Component, SidebarSelection};
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::{
     layout::Rect,
@@ -23,9 +23,10 @@ use uuid::Uuid;
 /// Navigation sidebar component for switching between views, projects, and labels.
 ///
 /// The sidebar provides a hierarchical navigation structure:
+/// - The Inbox project (top-level, outside any group)
 /// - Special views (Today, Tomorrow, Upcoming)
-/// - Projects (user-created project list)
-/// - Labels (for filtering tasks by label)
+/// - Labels group (collapsible header, all labels under it)
+/// - Projects group (collapsible header, all non-inbox projects under it)
 ///
 /// Features:
 /// - Keyboard navigation (Up/Down arrows, Enter to select)
@@ -39,10 +40,20 @@ pub struct SidebarComponent {
     pub labels: Vec<label::Model>,
     items: Vec<SidebarItemType>,
     folder_states: HashMap<String, bool>,
+    /// Whether the Labels/Projects groups are expanded.
+    labels_expanded: bool,
+    projects_expanded: bool,
     list_state: ListState,
     scroll_position: usize, // Virtual scroll position for view
     scrollbar_helper: ScrollbarHelper,
     theme: Theme,
+}
+
+/// What an H/L keypress folds: a project's subprojects, or a whole group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FoldTarget {
+    Project(Uuid),
+    Group(GroupKind),
 }
 
 impl Default for SidebarComponent {
@@ -61,6 +72,8 @@ impl SidebarComponent {
             labels: Vec::new(),
             items: Vec::new(),
             folder_states: HashMap::new(),
+            labels_expanded: true,
+            projects_expanded: true,
             list_state,
             scroll_position: 0,
             scrollbar_helper: ScrollbarHelper::new(),
@@ -75,16 +88,44 @@ impl SidebarComponent {
     pub fn update_data(&mut self, projects: Vec<project::Model>, labels: Vec<label::Model>) {
         self.projects = projects;
         self.labels = labels;
+        // A cursor resting on a group header stays put across data refreshes:
+        // the app resyncs after every event, so re-anchoring here unconditionally
+        // would pull the cursor off a header right after J/K moved it there.
+        let cursor_on_header = self
+            .list_state
+            .selected()
+            .and_then(|index| self.items.get(index))
+            .is_some_and(|item| matches!(item, SidebarItemType::Group { .. }));
         // Rebuild items list when data changes
         self.build_item_list();
         // Reset scroll when data changes
         self.scroll_position = 0;
-        self.update_list_state();
+        if cursor_on_header {
+            // The header row itself is stable across rebuilds; just keep the cursor in bounds.
+            self.clamp_cursor();
+            let cursor = self.list_state.selected().unwrap_or(0);
+            self.scrollbar_helper.update_state(self.total_items(), cursor, None);
+        } else {
+            self.update_list_state();
+        }
     }
 
-    /// Build the flattened list of sidebar items, respecting folder expanded/collapsed states
+    /// Build the flattened list of sidebar items, respecting group and folder
+    /// expanded/collapsed states. Display order: Inbox, Today, Tomorrow,
+    /// Upcoming, Labels group, Projects group.
     fn build_item_list(&mut self) {
         self.items.clear();
+
+        // The inbox project stays top-level, outside any group.
+        if let Some(inbox) = self.projects.iter().find(|project| project.is_inbox_project) {
+            self.items.push(SidebarItemType::Project {
+                project: inbox.clone(),
+                depth: 0,
+                is_last_sibling: true,
+                has_children: false,
+                is_expanded: true,
+            });
+        }
 
         // Add special views (always visible)
         self.items.push(SidebarItemType::SpecialView {
@@ -100,66 +141,107 @@ impl SidebarComponent {
             selection: SidebarSelection::Upcoming,
         });
 
-        // Add labels
-        for label in &self.labels {
-            self.items.push(SidebarItemType::Label { label: label.clone() });
-        }
-
-        // Add projects (sorted hierarchically), respecting fold states
-        // Clone the data we need before mutating self.items
-        let sorted_projects: Vec<project::Model> = self.get_sorted_projects().into_iter().cloned().collect();
-
-        // Build a map of which projects have children
-        let mut has_children_map: HashMap<Uuid, bool> = HashMap::new();
-        for project in sorted_projects.iter() {
-            if let Some(parent_uuid) = project.parent_uuid {
-                has_children_map.insert(parent_uuid, true);
+        // Labels group
+        self.items.push(SidebarItemType::Group {
+            kind: GroupKind::Labels,
+            is_expanded: self.labels_expanded,
+        });
+        if self.labels_expanded {
+            for label in &self.labels {
+                self.items.push(SidebarItemType::Label { label: label.clone() });
             }
         }
 
-        for (i, project) in sorted_projects.iter().enumerate() {
-            // Check if this project is a child of a collapsed parent
-            if let Some(parent_uuid) = project.parent_uuid {
-                let parent_key = parent_uuid.to_string();
-                if let Some(&is_expanded) = self.folder_states.get(&parent_key) {
-                    if !is_expanded {
-                        // Skip this child project if parent is collapsed
-                        continue;
-                    }
+        // Projects group (sorted hierarchically), respecting fold states
+        self.items.push(SidebarItemType::Group {
+            kind: GroupKind::Projects,
+            is_expanded: self.projects_expanded,
+        });
+        if self.projects_expanded {
+            // Clone the data we need before mutating self.items
+            let sorted_projects: Vec<project::Model> = self.get_sorted_projects().into_iter().cloned().collect();
+
+            // Build a map of which projects have children
+            let mut has_children_map: HashMap<Uuid, bool> = HashMap::new();
+            for project in sorted_projects.iter() {
+                if let Some(parent_uuid) = project.parent_uuid {
+                    has_children_map.insert(parent_uuid, true);
                 }
             }
 
-            let depth = if project.parent_uuid.is_some() { 1 } else { 0 };
-            let is_last_sibling =
-                i + 1 == sorted_projects.len() || sorted_projects[i + 1].parent_uuid != project.parent_uuid;
-            let has_children = has_children_map.get(&project.uuid).copied().unwrap_or(false);
-            let is_expanded = self.folder_states.get(&project.uuid.to_string()).copied().unwrap_or(true); // Default to expanded
+            // The inbox renders outside the group; everything else nests under the header.
+            let group_projects: Vec<&project::Model> =
+                sorted_projects.iter().filter(|project| !project.is_inbox_project).collect();
 
-            self.items.push(SidebarItemType::Project {
-                project: project.clone(),
-                depth,
-                is_last_sibling,
-                has_children,
-                is_expanded,
-            });
+            for (i, project) in group_projects.iter().enumerate() {
+                // Check if this project is a child of a collapsed parent
+                if let Some(parent_uuid) = project.parent_uuid {
+                    let parent_key = parent_uuid.to_string();
+                    if let Some(&is_expanded) = self.folder_states.get(&parent_key) {
+                        if !is_expanded {
+                            // Skip this child project if parent is collapsed
+                            continue;
+                        }
+                    }
+                }
+
+                let depth = if project.parent_uuid.is_some() { 1 } else { 0 };
+                let is_last_sibling =
+                    i + 1 == group_projects.len() || group_projects[i + 1].parent_uuid != project.parent_uuid;
+                let has_children = has_children_map.get(&project.uuid).copied().unwrap_or(false);
+                let is_expanded = self.folder_states.get(&project.uuid.to_string()).copied().unwrap_or(true); // Default to expanded
+
+                self.items.push(SidebarItemType::Project {
+                    project: (*project).clone(),
+                    depth,
+                    is_last_sibling,
+                    has_children,
+                    is_expanded,
+                });
+            }
         }
     }
 
-    /// Check if the current position is on a foldable item and return its key
-    fn get_folder_at_position(&self, index: usize) -> Option<String> {
-        if let Some(item) = self.items.get(index) {
-            if item.is_foldable() {
-                if let SidebarItemType::Project {
-                    project, has_children, ..
-                } = item
-                {
-                    if *has_children {
-                        return Some(project.uuid.to_string());
-                    }
-                }
+    /// What an H/L keypress would fold at `index`, if anything: a project
+    /// folder with children, or a Labels/Projects group header.
+    fn fold_target_at(&self, index: usize) -> Option<FoldTarget> {
+        match self.items.get(index)? {
+            SidebarItemType::Project {
+                project, has_children, ..
+            } if *has_children => Some(FoldTarget::Project(project.uuid)),
+            SidebarItemType::Group { kind, .. } => Some(FoldTarget::Group(*kind)),
+            _ => None,
+        }
+    }
+
+    /// Collapse or expand `target` and rebuild the list. The cursor stays on
+    /// its row: a header never moves when the rows below it are hidden or
+    /// revealed.
+    fn set_folder_expanded(&mut self, target: FoldTarget, expanded: bool) {
+        match target {
+            FoldTarget::Project(uuid) => {
+                self.folder_states.insert(uuid.to_string(), expanded);
+            }
+            FoldTarget::Group(GroupKind::Labels) => self.labels_expanded = expanded,
+            FoldTarget::Group(GroupKind::Projects) => self.projects_expanded = expanded,
+        }
+        self.build_item_list();
+        self.clamp_cursor();
+    }
+
+    /// Keep the cursor inside the rebuilt item list.
+    fn clamp_cursor(&mut self) {
+        if let Some(index) = self.list_state.selected() {
+            if index >= self.items.len() {
+                let last = self.items.len().saturating_sub(1);
+                self.list_state.select(Some(last));
             }
         }
-        None
+    }
+
+    /// The flattened sidebar rows, in display order.
+    pub fn items(&self) -> &[SidebarItemType] {
+        &self.items
     }
 
     /// Get total number of items in the sidebar
@@ -279,8 +361,31 @@ impl SidebarComponent {
                 }
             }
         }
-        // If not found, default to 0 (Today)
+        // The selection is hidden inside a collapsed group: anchor the cursor
+        // on that group's header rather than jumping to the first row.
+        if let Some(kind) = self.group_hiding(selection) {
+            for (index, item) in self.items.iter().enumerate() {
+                if matches!(item, SidebarItemType::Group { kind: item_kind, .. } if *item_kind == kind) {
+                    return index;
+                }
+            }
+        }
+        // If not found, default to 0 (Inbox or Today)
         0
+    }
+
+    /// The group whose collapsed state hides `selection`, if any. The inbox
+    /// renders outside the groups, so it is never hidden by either.
+    fn group_hiding(&self, selection: &SidebarSelection) -> Option<GroupKind> {
+        match selection {
+            SidebarSelection::Label(_) if !self.labels_expanded => Some(GroupKind::Labels),
+            SidebarSelection::Project(uuid)
+                if !self.projects_expanded && self.projects.iter().any(|p| p.uuid == *uuid && !p.is_inbox_project) =>
+            {
+                Some(GroupKind::Projects)
+            }
+            _ => None,
+        }
     }
 
     /// Handle mouse events
@@ -304,6 +409,19 @@ impl SidebarComponent {
 
                     // Guard against clicks beyond the available data
                     if clicked_index >= self.total_items() {
+                        return Action::None;
+                    }
+
+                    // A group header folds on click instead of navigating.
+                    let group_toggle = match self.items.get(clicked_index) {
+                        Some(SidebarItemType::Group { is_expanded, .. }) => Some(!*is_expanded),
+                        _ => None,
+                    };
+                    if let Some(expanded) = group_toggle {
+                        self.list_state.select(Some(clicked_index));
+                        if let Some(target) = self.fold_target_at(clicked_index) {
+                            self.set_folder_expanded(target, expanded);
+                        }
                         return Action::None;
                     }
 
@@ -362,29 +480,43 @@ impl Component for SidebarComponent {
 
         match key.code {
             KeyCode::Char('H') => {
-                // H key: collapse/fold folder if cursor is on a folder
+                // H key: collapse/fold the folder or group under the cursor
                 if let Some(current_index) = self.list_state.selected() {
-                    if let Some(account_id) = self.get_folder_at_position(current_index) {
+                    if let Some(target) = self.fold_target_at(current_index) {
                         // Set folder to collapsed
-                        self.folder_states.insert(account_id, false);
-                        self.build_item_list();
+                        self.set_folder_expanded(target, false);
                     }
                 }
                 Action::None
             }
             KeyCode::Char('L') => {
-                // L key: expand/unfold folder if cursor is on a folder
+                // L key: expand/unfold the folder or group under the cursor
                 if let Some(current_index) = self.list_state.selected() {
-                    if let Some(account_id) = self.get_folder_at_position(current_index) {
+                    if let Some(target) = self.fold_target_at(current_index) {
                         // Set folder to expanded
-                        self.folder_states.insert(account_id, true);
-                        self.build_item_list();
+                        self.set_folder_expanded(target, true);
                     }
                 }
                 Action::None
             }
+            KeyCode::Char('a') => {
+                // On a group header, 'a' creates what the group holds: a project
+                // or a label. Anywhere else the key falls through to the task
+                // list, where it starts task creation.
+                if let Some(SidebarItemType::Group { kind, .. }) =
+                    self.list_state.selected().and_then(|index| self.items.get(index))
+                {
+                    return match kind {
+                        GroupKind::Projects => Action::ShowDialog(DialogType::ProjectCreation),
+                        GroupKind::Labels => Action::ShowDialog(DialogType::LabelCreation),
+                    };
+                }
+                Action::None
+            }
             KeyCode::Char('J') | KeyCode::Down if key.modifiers.contains(KeyModifiers::SHIFT) => {
-                // Move to next selectable item, skipping non-selectable items (folders)
+                // Move the cursor to the next stop, group headers included.
+                // Landing on a header only moves the cursor: a header names no
+                // view, so nothing is navigated to.
                 let current_index = self.list_state.selected().unwrap_or(0);
 
                 // Search forward for next selectable item
@@ -392,17 +524,18 @@ impl Component for SidebarComponent {
                     let next_index = (current_index + offset) % self.items.len();
                     if let Some(item) = self.items.get(next_index) {
                         if item.is_selectable() {
-                            if let Some(selection) = item.get_selection() {
-                                self.list_state.select(Some(next_index));
-                                return Action::NavigateToSidebar(selection);
-                            }
+                            self.list_state.select(Some(next_index));
+                            return match item.get_selection() {
+                                Some(selection) => Action::NavigateToSidebar(selection),
+                                None => Action::None,
+                            };
                         }
                     }
                 }
                 Action::None
             }
             KeyCode::Char('K') | KeyCode::Up if key.modifiers.contains(KeyModifiers::SHIFT) => {
-                // Move to previous selectable item, skipping non-selectable items (folders)
+                // Move the cursor to the previous stop, group headers included.
                 let current_index = self.list_state.selected().unwrap_or(0);
 
                 // Search backward for previous selectable item
@@ -414,10 +547,11 @@ impl Component for SidebarComponent {
                     };
                     if let Some(item) = self.items.get(prev_index) {
                         if item.is_selectable() {
-                            if let Some(selection) = item.get_selection() {
-                                self.list_state.select(Some(prev_index));
-                                return Action::NavigateToSidebar(selection);
-                            }
+                            self.list_state.select(Some(prev_index));
+                            return match item.get_selection() {
+                                Some(selection) => Action::NavigateToSidebar(selection),
+                                None => Action::None,
+                            };
                         }
                     }
                 }
@@ -451,14 +585,19 @@ impl Component for SidebarComponent {
         // Rebuild items list to ensure it's current
         self.build_item_list();
 
-        // Ensure list state is synced with current selection (do this before borrowing items)
-        self.update_list_state();
+        // Folding or a data change can shift rows under the cursor. The cursor
+        // itself is NOT re-anchored to the selection here — only navigation and
+        // data updates do that — so it can keep resting on a group header.
+        self.clamp_cursor();
 
-        // Render all items using their render() method
+        // Render all items using their render() method; the row under the
+        // cursor is marked so group headers can show it.
+        let cursor = self.list_state.selected().unwrap_or(0);
         let all_items: Vec<ListItem> = self
             .items
             .iter()
-            .map(|item| item.render(&self.selection, false, &self.theme))
+            .enumerate()
+            .map(|(index, item)| item.render(&self.selection, index == cursor, &self.theme))
             .collect();
 
         // Calculate areas for list and scrollbar using helper

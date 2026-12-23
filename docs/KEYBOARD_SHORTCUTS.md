@@ -8,10 +8,10 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **`PageUp`/`PageDown`** (fn+↑/↓ on macOS) Scroll the task list by one page, keeping the cursor on its screen row; on the first/last page the cursor jumps to the first/last task
 - **`→`** Expand the subtasks of the selected task, one level per press; tasks with subtasks are marked by a `▸`/`▾` chevron on their left (collapsed by default)
 - **`←`** Collapse the subtasks of the selected task
-- **`J/K`** Navigate between sidebar entries (down/up)
-- **`H`** Collapse the folder under the sidebar cursor
-- **`L`** Expand the folder under the sidebar cursor
-- **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll
+- **`J/K`** Navigate between sidebar entries (down/up); the cursor also stops on the Labels and Projects group headers
+- **`H`** Collapse the folder or group under the sidebar cursor
+- **`L`** Expand the folder or group under the sidebar cursor
+- **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll; clicking a Labels/Projects group header collapses or expands it
 
 ## Task Management
 
@@ -28,6 +28,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 ## Project and Label Management
 
 - **`A`** Create new project
+- **`a`** On the Projects (or Labels) group header in the sidebar: create a new project (or label); anywhere else it creates a new task
 - **`E`** Edit the selected project or label
 - **`D`** Delete the selected project or label (with confirmation)
 
@@ -63,7 +64,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **Main Area**: Sidebar (views, projects, labels) | Tasks list (main area) - side by side
 
 ### Components
-- **Sidebar (Left)**: Today, Tomorrow and Upcoming views, then a hierarchical display of all Todoist projects and labels
+- **Sidebar (Left)**: The Inbox project and the Today, Tomorrow and Upcoming views on top, then all labels grouped under a collapsible **Labels** header and all projects under a collapsible **Projects** header
   - Configurable width via `sidebar_width` in config
   - Hidden and shown with `b`, and `sidebar_visible` sets the state at startup
   - Long project names are automatically truncated with ellipsis (…)

@@ -19,7 +19,7 @@ use crate::ui::core::{
 };
 use crate::utils::datetime;
 use chrono::{Duration, Local};
-use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
@@ -693,6 +693,15 @@ impl TaskListComponent {
 
 impl Component for TaskListComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
+        // Shift+arrows belong to the sidebar: when its cursor stops on a group
+        // header the sidebar returns no action, and the key would otherwise
+        // land here and move the task cursor as well.
+        let sidebar_arrow =
+            key.modifiers.contains(KeyModifiers::SHIFT) && matches!(key.code, KeyCode::Up | KeyCode::Down);
+        if sidebar_arrow {
+            return Action::None;
+        }
+
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => {
                 self.previous_task();
