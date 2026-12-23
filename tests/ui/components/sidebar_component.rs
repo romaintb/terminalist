@@ -1,4 +1,5 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::{backend::TestBackend, style::Color, Terminal};
 use terminalist::entities::{label, project};
 use terminalist::ui::components::{GroupKind, SidebarComponent, SidebarItemType};
 use terminalist::ui::core::actions::{Action, DialogType};
@@ -68,7 +69,8 @@ fn selection_follows_its_project_across_a_reorder() {
 }
 
 /// The sidebar groups every label and every non-inbox project under collapsible
-/// Labels and Projects headers, in that order, with the inbox on top.
+/// Labels and Projects headers, in that order, with the inbox on top. Both groups
+/// start folded; navigating to an entry reveals the group that holds it.
 #[test]
 fn sidebar_groups_labels_and_projects() {
     let inbox = inbox_project_model();
@@ -80,12 +82,9 @@ fn sidebar_groups_labels_and_projects() {
     let mut sidebar = SidebarComponent::new();
     sidebar.update_data(vec![inbox, alpha.clone(), beta.clone()], vec![urgent.clone(), review]);
 
+    // The groups start folded: inbox + 3 views + the two headers.
     let items = sidebar.items();
-    assert_eq!(
-        items.len(),
-        10,
-        "inbox + 3 views + Labels header + 2 labels + Projects header + 2 projects"
-    );
+    assert_eq!(items.len(), 6, "inbox + 3 views + 2 folded group headers");
     assert!(
         matches!(&items[0], SidebarItemType::Project { project, .. } if project.is_inbox_project),
         "the inbox renders first, got {:?}",
@@ -99,14 +98,54 @@ fn sidebar_groups_labels_and_projects() {
             &items[4],
             SidebarItemType::Group {
                 kind: GroupKind::Labels,
+                is_expanded: false
+            }
+        ),
+        "the Labels header starts folded, got {:?}",
+        items[4]
+    );
+    assert!(
+        matches!(
+            &items[5],
+            SidebarItemType::Group {
+                kind: GroupKind::Projects,
+                is_expanded: false
+            }
+        ),
+        "the Projects header starts folded, got {:?}",
+        items[5]
+    );
+
+    // Navigating to a label reveals the Labels group around it.
+    sidebar.update(Action::NavigateToSidebar(SidebarSelection::Label(urgent.uuid)));
+    let items = sidebar.items();
+    assert_eq!(
+        items.len(),
+        8,
+        "inbox + 3 views + Labels header + 2 labels + the folded Projects header"
+    );
+    assert!(
+        matches!(
+            &items[4],
+            SidebarItemType::Group {
+                kind: GroupKind::Labels,
                 is_expanded: true
             }
         ),
-        "Labels header before the labels, got {:?}",
+        "the Labels header is expanded, got {:?}",
         items[4]
     );
     assert!(matches!(&items[5], SidebarItemType::Label { label } if label.uuid == urgent.uuid));
     assert!(matches!(&items[6], SidebarItemType::Label { label, .. } if label.name == "review"));
+
+    // Navigating to a project reveals the Projects group around it.
+    sidebar.update(Action::NavigateToSidebar(SidebarSelection::Project(alpha.uuid)));
+    let items = sidebar.items();
+    assert_eq!(
+        items.len(),
+        10,
+        "inbox + 3 views + Labels header + 2 labels + Projects header + 2 projects"
+    );
     assert!(
         matches!(
             &items[7],
@@ -115,7 +154,7 @@ fn sidebar_groups_labels_and_projects() {
                 is_expanded: true
             }
         ),
-        "Projects header before the projects, got {:?}",
+        "the Projects header is expanded, got {:?}",
         items[7]
     );
     assert!(matches!(&items[8], SidebarItemType::Project { project, .. } if project.uuid == alpha.uuid));
@@ -123,7 +162,9 @@ fn sidebar_groups_labels_and_projects() {
 }
 
 /// H collapses the group under the cursor and L expands it again; the cursor
-/// stays on the header while its rows disappear and come back.
+/// stays on the header while its rows disappear and come back. A data refresh
+/// respects the fold: the cursor resting on a header means the user folded it,
+/// even when the selection is hidden inside.
 #[test]
 fn groups_collapse_with_h_and_l() {
     let inbox = inbox_project_model();
@@ -131,25 +172,30 @@ fn groups_collapse_with_h_and_l() {
     let urgent = label_model("urgent");
 
     let mut sidebar = SidebarComponent::new();
-    sidebar.update_data(vec![inbox, alpha], vec![urgent]);
+    sidebar.update_data(vec![inbox, alpha], vec![urgent.clone()]);
 
-    // Walk the cursor onto the Labels header: Today -> Tomorrow -> Upcoming
-    // navigate, the third stop is the header itself.
-    for _ in 0..2 {
-        sidebar.handle_key_events(shift(KeyCode::Char('J')));
-    }
-    let stop = sidebar.handle_key_events(shift(KeyCode::Char('J')));
+    // The groups start folded; navigating to the label reveals its group.
+    sidebar.update(Action::NavigateToSidebar(SidebarSelection::Label(urgent.uuid)));
+    assert_eq!(
+        sidebar.items().len(),
+        7,
+        "inbox + 3 views + Labels header + 1 label + the folded Projects header"
+    );
+
+    // Walk the cursor back onto the Labels header.
+    let onto_header = sidebar.handle_key_events(shift(KeyCode::Char('K')));
     assert!(
-        matches!(stop, Action::None),
+        matches!(onto_header, Action::None),
         "the cursor rests on the header without navigating"
     );
 
+    // H folds the group under the cursor; the label disappears, the cursor stays.
     sidebar.handle_key_events(plain(KeyCode::Char('H')));
     let items = sidebar.items();
     assert_eq!(
         items.len(),
-        7,
-        "the labels are hidden: inbox + 3 views + 2 headers + 1 project"
+        6,
+        "the label is hidden: inbox + 3 views + 2 folded headers"
     );
     assert!(
         matches!(
@@ -167,11 +213,18 @@ fn groups_collapse_with_h_and_l() {
         "no label renders while the group is collapsed"
     );
 
+    // A refresh must not re-expand the group the user just folded, even though
+    // the selection (the urgent label) is hidden inside it: the cursor rests
+    // on the header, which means the fold is deliberate.
+    sidebar.update_data(vec![inbox_project_model(), project_model("Alpha")], vec![urgent]);
+    assert_eq!(sidebar.items().len(), 6, "the refresh keeps the Labels group folded");
+
+    // L expands it again; the label comes back under the cursor.
     sidebar.handle_key_events(plain(KeyCode::Char('L')));
     assert_eq!(
         sidebar.items().len(),
-        8,
-        "the labels are back: the row count from before the collapse"
+        7,
+        "the label is back: the row count from before the fold"
     );
     assert!(
         matches!(
@@ -196,7 +249,8 @@ fn a_on_group_headers_creates_project_or_label() {
     let mut sidebar = SidebarComponent::new();
     sidebar.update_data(vec![inbox, alpha], vec![urgent]);
 
-    // From Today: three J presses reach the Labels header.
+    // From Today: three J presses reach the Labels header. The labels stay
+    // hidden — the group is folded — so the header is the stop after Upcoming.
     for _ in 0..3 {
         sidebar.handle_key_events(shift(KeyCode::Char('J')));
     }
@@ -206,8 +260,7 @@ fn a_on_group_headers_creates_project_or_label() {
         "expected the label creation dialog, got {on_labels_header:?}"
     );
 
-    // Two more stops: the urgent label, then the Projects header.
-    sidebar.handle_key_events(shift(KeyCode::Char('J'))); // the urgent label
+    // The labels are folded away, so the very next stop is the Projects header.
     let on_projects_header = sidebar.handle_key_events(shift(KeyCode::Char('J')));
     assert!(
         matches!(on_projects_header, Action::None),
@@ -277,4 +330,155 @@ fn j_stops_on_group_headers_without_navigating() {
         matches!(back, Action::NavigateToSidebar(SidebarSelection::Upcoming)),
         "expected to navigate back to Upcoming, got {back:?}"
     );
+}
+
+/// A data sync reveals the group that hides the active selection: a fresh start
+/// with a default project opens that project's group so the cursor can anchor
+/// on the project's row.
+#[test]
+fn update_data_reveals_the_group_hiding_the_selection() {
+    let alpha = project_model("Alpha");
+
+    let mut sidebar = SidebarComponent::new();
+    sidebar.selection = SidebarSelection::Project(alpha.uuid);
+    sidebar.update_data(vec![alpha.clone()], Vec::new());
+
+    // No inbox: Today, Tomorrow, Upcoming, the Labels header, then the
+    // Projects header, expanded to reveal the selected project.
+    let items = sidebar.items();
+    assert_eq!(
+        items.len(),
+        6,
+        "3 views + the folded Labels header + the Projects header + Alpha"
+    );
+    assert!(
+        matches!(
+            &items[4],
+            SidebarItemType::Group {
+                kind: GroupKind::Projects,
+                is_expanded: true
+            }
+        ),
+        "the Projects group is revealed, got {:?}",
+        items[4]
+    );
+    assert!(matches!(&items[5], SidebarItemType::Project { project, .. } if project.uuid == alpha.uuid));
+
+    // The cursor anchored on Alpha: the stop after it wraps around to Today.
+    // Had it anchored on the header instead, the next stop would be Alpha.
+    let down = sidebar.handle_key_events(shift(KeyCode::Char('J')));
+    assert!(
+        matches!(down, Action::NavigateToSidebar(SidebarSelection::Today)),
+        "expected the cursor on Alpha with the next stop wrapping to Today, got {down:?}"
+    );
+}
+
+/// Only the row under the cursor is highlighted. With the cursor resting on
+/// a group header, the active view's row above must not stay highlighted too.
+#[test]
+fn only_the_row_under_the_cursor_is_highlighted() {
+    let mut sidebar = SidebarComponent::new();
+    sidebar.update_data(
+        vec![inbox_project_model(), project_model("Alpha")],
+        vec![label_model("urgent")],
+    );
+
+    // Walk the cursor onto the Labels header. The first two stops navigate
+    // (selection: Upcoming); the third only moves the cursor.
+    for _ in 0..3 {
+        sidebar.handle_key_events(shift(KeyCode::Char('J')));
+    }
+
+    let backend = TestBackend::new(40, 20);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let frame = terminal
+        .draw(|f| {
+            let area = f.area();
+            sidebar.render(f, area);
+        })
+        .unwrap();
+
+    // Rows: inbox, Today, Tomorrow, Upcoming, Labels header — the header is
+    // the fifth row inside the border, Upcoming the fourth. Names start in
+    // column 5 (border, fold slot, icon, space).
+    let header_row = 5;
+    let upcoming_row = 4;
+    assert_eq!(
+        frame.buffer[(5, header_row)].fg,
+        Color::Yellow,
+        "the group header under the cursor is highlighted"
+    );
+    assert_eq!(
+        frame.buffer[(5, upcoming_row)].fg,
+        Color::White,
+        "the active view's row is not highlighted while the cursor rests elsewhere"
+    );
+}
+
+/// Every row renders [indent][fold slot][icon][space]name, so the names line
+/// up in one column down the whole sidebar and the icon never touches the name.
+#[test]
+fn rows_align_names_in_one_column() {
+    let inbox = inbox_project_model();
+    let big = project_model("Big");
+    let child = project::Model {
+        parent_uuid: Some(big.uuid),
+        ..project_model("Child")
+    };
+    let urgent = label_model("urgent");
+
+    let mut sidebar = SidebarComponent::new();
+    sidebar.update_data(vec![inbox, big.clone(), child], vec![urgent.clone()]);
+    // Reveal both groups so rows of every type render.
+    sidebar.update(Action::NavigateToSidebar(SidebarSelection::Label(urgent.uuid)));
+    sidebar.update(Action::NavigateToSidebar(SidebarSelection::Project(big.uuid)));
+
+    let backend = TestBackend::new(40, 20);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let frame = terminal
+        .draw(|f| {
+            let area = f.area();
+            sidebar.render(f, area);
+        })
+        .unwrap();
+
+    // Rows render inside the block border, one per item below the top border.
+    // Before every name: the border, the fold slot, the icon and a single
+    // space — four columns — plus two columns of indent per nesting level.
+    for (index, item) in sidebar.items().iter().enumerate() {
+        let row = 1 + index as u16;
+        let (name, depth) = match item {
+            SidebarItemType::SpecialView { name, .. } => (name.clone(), 0),
+            SidebarItemType::Group { kind, .. } => (
+                match kind {
+                    GroupKind::Labels => "Labels",
+                    GroupKind::Projects => "Projects",
+                }
+                .to_string(),
+                0,
+            ),
+            SidebarItemType::Project { project, depth, .. } => (project.name.clone(), *depth),
+            SidebarItemType::Label { label } => (label.name.clone(), 0),
+        };
+        let name_col = 1 + 4 + 2 * depth as u16;
+
+        // Exactly one space between the icon and the name, and an icon there.
+        assert_eq!(
+            frame.buffer[(name_col - 1, row)].symbol(),
+            " ",
+            "one space before the name {name:?} on row {row}"
+        );
+        assert_ne!(
+            frame.buffer[(name_col - 2, row)].symbol(),
+            " ",
+            "an icon sits before the space before {name:?} on row {row}"
+        );
+
+        // The name itself starts in the shared column.
+        let mut rendered = String::new();
+        for x in name_col..name_col + name.chars().count() as u16 {
+            rendered.push_str(frame.buffer[(x, row)].symbol());
+        }
+        assert_eq!(rendered, name, "the name starts in column {name_col} on row {row}");
+    }
 }

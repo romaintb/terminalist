@@ -64,7 +64,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **Main Area**: Sidebar (views, projects, labels) | Tasks list (main area) - side by side
 
 ### Components
-- **Sidebar (Left)**: The Inbox project and the Today, Tomorrow and Upcoming views on top, then all labels grouped under a collapsible **Labels** header and all projects under a collapsible **Projects** header
+- **Sidebar (Left)**: The Inbox project and the Today, Tomorrow and Upcoming views on top, then all labels grouped under a collapsible **Labels** header and all projects under a collapsible **Projects** header; both groups start folded, and the group holding the active view reveals itself
   - Configurable width via `sidebar_width` in config
   - Hidden and shown with `b`, and `sidebar_visible` sets the state at startup
   - Long project names are automatically truncated with ellipsis (…)

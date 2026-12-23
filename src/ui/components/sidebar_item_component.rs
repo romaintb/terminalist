@@ -1,10 +1,10 @@
 //! Sidebar item abstraction for hierarchical navigation.
 //!
 //! This module provides a trait-based abstraction for sidebar items,
-//! enabling foldable account folders and hierarchical display of projects and labels.
+//! enabling foldable group headers and hierarchical display of projects and labels.
 
 use crate::entities::{label, project};
-use crate::icons::{LABEL, PROJECT_FAVORITE, PROJECT_REGULAR, TODAY, TOMORROW, UPCOMING};
+use crate::icons::{INBOX, LABEL, PROJECT_FAVORITE, PROJECT_REGULAR, TODAY, TOMORROW, UPCOMING};
 use crate::theme::Theme;
 use crate::ui::core::SidebarSelection;
 use ratatui::{
@@ -12,6 +12,16 @@ use ratatui::{
     text::{Line, Span},
     widgets::ListItem,
 };
+
+/// Width of the indentation per hierarchy level, in columns. Same as the task
+/// list: the offset alone shows the hierarchy, no tree connectors.
+const INDENT_WIDTH: usize = 2;
+
+/// Width of the fold slot every row reserves, in columns: a `▼ `/`▶ ` chevron
+/// for foldable rows, two blank columns for the rest. Reserving it on every
+/// row keeps the icons and names lined up down the whole sidebar, like the
+/// task list.
+const FOLD_SLOT_WIDTH: usize = 2;
 
 /// Which sidebar group a collapsible header represents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,7 +41,6 @@ pub enum SidebarItemType {
     Project {
         project: project::Model,
         depth: usize,
-        is_last_sibling: bool,
         has_children: bool,
         is_expanded: bool,
     },
@@ -41,13 +50,12 @@ pub enum SidebarItemType {
 
 /// Trait for sidebar items that can be rendered and navigated
 pub trait SidebarItem {
-    /// Render the item as a ListItem with appropriate styling
-    fn render<'a>(
-        &'a self,
-        current_selection: &'a SidebarSelection,
-        is_selected: bool,
-        theme: &'a Theme,
-    ) -> ListItem<'a>;
+    /// Render the item as a `ListItem`.
+    ///
+    /// `is_selected` marks the row under the cursor and is the only source of
+    /// row highlighting: the cursor can rest on a group header while another
+    /// entry stays the active view, and then only the header is highlighted.
+    fn render<'a>(&'a self, is_selected: bool, theme: &'a Theme) -> ListItem<'a>;
 
     /// Whether this item can be selected (navigated to)
     fn is_selectable(&self) -> bool;
@@ -57,21 +65,15 @@ pub trait SidebarItem {
 }
 
 impl SidebarItem for SidebarItemType {
-    fn render<'a>(
-        &'a self,
-        current_selection: &'a SidebarSelection,
-        is_selected: bool,
-        theme: &'a Theme,
-    ) -> ListItem<'a> {
+    fn render<'a>(&'a self, is_selected: bool, theme: &'a Theme) -> ListItem<'a> {
+        let style = if is_selected {
+            Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.text)
+        };
+
         match self {
             SidebarItemType::SpecialView { name, selection } => {
-                let is_selected = current_selection == selection;
-                let style = if is_selected {
-                    Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(theme.text)
-                };
-
                 let icon = match selection {
                     SidebarSelection::Today => TODAY,
                     SidebarSelection::Tomorrow => TOMORROW,
@@ -80,28 +82,24 @@ impl SidebarItem for SidebarItemType {
                 };
 
                 ListItem::new(Line::from(vec![
-                    Span::styled(icon.to_string(), style),
+                    Span::raw(" ".repeat(FOLD_SLOT_WIDTH)),
+                    Span::styled(format!("{icon} "), style),
                     Span::styled(name.clone(), style),
                 ]))
             }
 
             SidebarItemType::Group { kind, is_expanded } => {
-                // A group header is the only item styled by the cursor rather than by
-                // the selection: it names no view, so nothing else can highlight it.
-                let style = if is_selected {
-                    Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(theme.text_muted)
-                };
-
-                let arrow = if *is_expanded { "▼ " } else { "▶ " };
-                let name = match kind {
-                    GroupKind::Labels => "Labels",
-                    GroupKind::Projects => "Projects",
+                // The header carries the icon of what it holds, so it reads
+                // like a regular row and the names stay in one column.
+                let arrow = if *is_expanded { "▼" } else { "▶" };
+                let (icon, name) = match kind {
+                    GroupKind::Labels => (LABEL, "Labels"),
+                    GroupKind::Projects => (PROJECT_REGULAR, "Projects"),
                 };
 
                 ListItem::new(Line::from(vec![
-                    Span::styled(arrow.to_string(), style),
+                    Span::styled(format!("{arrow} "), style),
+                    Span::styled(format!("{icon} "), style),
                     Span::styled(name.to_string(), style),
                 ]))
             }
@@ -109,67 +107,37 @@ impl SidebarItem for SidebarItemType {
             SidebarItemType::Project {
                 project,
                 depth,
-                is_last_sibling,
                 has_children,
                 is_expanded,
-                ..
             } => {
-                let is_selected = matches!(current_selection, SidebarSelection::Project(uuid) if *uuid == project.uuid);
-                let style = if is_selected {
-                    Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)
+                let indent = " ".repeat(depth * INDENT_WIDTH);
+                let fold = if *has_children {
+                    let arrow = if *is_expanded { "▼" } else { "▶" };
+                    format!("{arrow} ")
                 } else {
-                    Style::default().fg(theme.text)
+                    " ".repeat(FOLD_SLOT_WIDTH)
                 };
-
-                let tree_prefix = if *depth > 0 {
-                    if *is_last_sibling {
-                        "└─"
-                    } else {
-                        "├─"
-                    }
-                } else {
-                    ""
-                };
-
-                let icon = if project.is_favorite {
+                let icon = if project.is_inbox_project {
+                    INBOX
+                } else if project.is_favorite {
                     PROJECT_FAVORITE
                 } else {
                     PROJECT_REGULAR
                 };
 
-                let mut spans = vec![];
-
-                // Add fold arrow if project has children
-                if *has_children {
-                    let arrow = if *is_expanded { "▼ " } else { "▶ " };
-                    spans.push(Span::styled(arrow, style));
-                }
-
-                if !tree_prefix.is_empty() {
-                    spans.push(Span::styled(tree_prefix, Style::default().fg(theme.text_muted)));
-                }
-                spans.push(Span::styled(icon.to_string(), style));
-                spans.push(Span::styled(project.name.clone(), style));
-
-                ListItem::new(Line::from(spans))
-            }
-
-            SidebarItemType::Label { label, .. } => {
-                let is_selected = matches!(
-                    current_selection,
-                    SidebarSelection::Label(uuid) if *uuid == label.uuid
-                );
-                let style = if is_selected {
-                    Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default().fg(theme.text)
-                };
-
                 ListItem::new(Line::from(vec![
-                    Span::styled(LABEL, style),
-                    Span::styled(label.name.clone(), style),
+                    Span::raw(indent),
+                    Span::styled(fold, style),
+                    Span::styled(format!("{icon} "), style),
+                    Span::styled(project.name.clone(), style),
                 ]))
             }
+
+            SidebarItemType::Label { label, .. } => ListItem::new(Line::from(vec![
+                Span::raw(" ".repeat(FOLD_SLOT_WIDTH)),
+                Span::styled(format!("{LABEL} "), style),
+                Span::styled(label.name.clone(), style),
+            ])),
         }
     }
 

@@ -40,7 +40,9 @@ pub struct SidebarComponent {
     pub labels: Vec<label::Model>,
     items: Vec<SidebarItemType>,
     folder_states: HashMap<String, bool>,
-    /// Whether the Labels/Projects groups are expanded.
+    /// Whether the Labels/Projects groups are expanded. Both start folded:
+    /// the sidebar opens compact, and the group holding the active view
+    /// reveals itself on the first data sync.
     labels_expanded: bool,
     projects_expanded: bool,
     list_state: ListState,
@@ -72,8 +74,8 @@ impl SidebarComponent {
             labels: Vec::new(),
             items: Vec::new(),
             folder_states: HashMap::new(),
-            labels_expanded: true,
-            projects_expanded: true,
+            labels_expanded: false,
+            projects_expanded: false,
             list_state,
             scroll_position: 0,
             scrollbar_helper: ScrollbarHelper::new(),
@@ -91,6 +93,7 @@ impl SidebarComponent {
         // A cursor resting on a group header stays put across data refreshes:
         // the app resyncs after every event, so re-anchoring here unconditionally
         // would pull the cursor off a header right after J/K moved it there.
+        // It also means the user just folded that group, so it stays folded.
         let cursor_on_header = self
             .list_state
             .selected()
@@ -98,6 +101,11 @@ impl SidebarComponent {
             .is_some_and(|item| matches!(item, SidebarItemType::Group { .. }));
         // Rebuild items list when data changes
         self.build_item_list();
+        if !cursor_on_header {
+            // Keep the active view visible: if its group is folded (a fresh
+            // start with a default project, say), reveal it before anchoring.
+            self.reveal_selection();
+        }
         // Reset scroll when data changes
         self.scroll_position = 0;
         if cursor_on_header {
@@ -121,7 +129,6 @@ impl SidebarComponent {
             self.items.push(SidebarItemType::Project {
                 project: inbox.clone(),
                 depth: 0,
-                is_last_sibling: true,
                 has_children: false,
                 is_expanded: true,
             });
@@ -173,7 +180,7 @@ impl SidebarComponent {
             let group_projects: Vec<&project::Model> =
                 sorted_projects.iter().filter(|project| !project.is_inbox_project).collect();
 
-            for (i, project) in group_projects.iter().enumerate() {
+            for project in group_projects.iter() {
                 // Check if this project is a child of a collapsed parent
                 if let Some(parent_uuid) = project.parent_uuid {
                     let parent_key = parent_uuid.to_string();
@@ -186,15 +193,12 @@ impl SidebarComponent {
                 }
 
                 let depth = if project.parent_uuid.is_some() { 1 } else { 0 };
-                let is_last_sibling =
-                    i + 1 == group_projects.len() || group_projects[i + 1].parent_uuid != project.parent_uuid;
                 let has_children = has_children_map.get(&project.uuid).copied().unwrap_or(false);
                 let is_expanded = self.folder_states.get(&project.uuid.to_string()).copied().unwrap_or(true); // Default to expanded
 
                 self.items.push(SidebarItemType::Project {
                     project: (*project).clone(),
                     depth,
-                    is_last_sibling,
                     has_children,
                     is_expanded,
                 });
@@ -388,6 +392,20 @@ impl SidebarComponent {
         }
     }
 
+    /// Expand the group that currently hides the active selection, keeping
+    /// the invariant that the active view stays visible. Navigating to a
+    /// label or project reveals its group; so does a data refresh, unless
+    /// the cursor rests on a group header — the user just folded it.
+    fn reveal_selection(&mut self) {
+        if let Some(kind) = self.group_hiding(&self.selection) {
+            match kind {
+                GroupKind::Labels => self.labels_expanded = true,
+                GroupKind::Projects => self.projects_expanded = true,
+            }
+            self.build_item_list();
+        }
+    }
+
     /// Handle mouse events
     pub fn handle_mouse(&mut self, mouse: MouseEvent, area: Rect) -> Action {
         // Check if mouse is within the sidebar area
@@ -573,6 +591,10 @@ impl Component for SidebarComponent {
         match action {
             Action::NavigateToSidebar(selection) => {
                 self.selection = selection;
+                // Navigating to a row hidden inside a folded group (e.g. after
+                // creating a project) reveals the group first, so the cursor
+                // can anchor on the target row.
+                self.reveal_selection();
                 self.update_list_state();
                 // Pass the action through to AppComponent for further processing
                 Action::NavigateToSidebar(selection)
@@ -590,14 +612,16 @@ impl Component for SidebarComponent {
         // data updates do that — so it can keep resting on a group header.
         self.clamp_cursor();
 
-        // Render all items using their render() method; the row under the
-        // cursor is marked so group headers can show it.
+        // Render all items using their render() method. The row under the
+        // cursor is the only highlighted row: the cursor can rest on a group
+        // header while another entry stays the active view, and then only
+        // the header is highlighted.
         let cursor = self.list_state.selected().unwrap_or(0);
         let all_items: Vec<ListItem> = self
             .items
             .iter()
             .enumerate()
-            .map(|(index, item)| item.render(&self.selection, index == cursor, &self.theme))
+            .map(|(index, item)| item.render(index == cursor, &self.theme))
             .collect();
 
         // Calculate areas for list and scrollbar using helper
