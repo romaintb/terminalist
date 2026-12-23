@@ -2,6 +2,8 @@
 //!
 //! This module provides a trait-based abstraction for sidebar items,
 //! enabling foldable group headers and hierarchical display of projects and labels.
+//! The indentation shows the hierarchy: the Labels/Projects group headers sit at
+//! the top, their labels and projects one level in, subprojects one level deeper.
 
 use crate::entities::{label, project};
 use crate::icons::{INBOX, LABEL, PROJECT_FAVORITE, PROJECT_REGULAR, TODAY, TOMORROW, UPCOMING};
@@ -40,6 +42,9 @@ pub enum SidebarItemType {
     /// Project item
     Project {
         project: project::Model,
+        /// Nesting depth, counting the Projects group as the top of the
+        /// hierarchy: 0 for the inbox (it renders outside the group), 1 for a
+        /// top-level project, 2 for a subproject.
         depth: usize,
         has_children: bool,
         is_expanded: bool,
@@ -133,11 +138,16 @@ impl SidebarItem for SidebarItemType {
                 ]))
             }
 
-            SidebarItemType::Label { label, .. } => ListItem::new(Line::from(vec![
-                Span::raw(" ".repeat(FOLD_SLOT_WIDTH)),
-                Span::styled(format!("{LABEL} "), style),
-                Span::styled(label.name.clone(), style),
-            ])),
+            SidebarItemType::Label { label, .. } => {
+                // Labels live inside the Labels group: one indent level below
+                // the header, like top-level projects below theirs.
+                ListItem::new(Line::from(vec![
+                    Span::raw(" ".repeat(INDENT_WIDTH)),
+                    Span::raw(" ".repeat(FOLD_SLOT_WIDTH)),
+                    Span::styled(format!("{LABEL} "), style),
+                    Span::styled(label.name.clone(), style),
+                ]))
+            }
         }
     }
 

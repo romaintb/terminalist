@@ -201,14 +201,13 @@ NAVIGATION
 ----------
 Tab         Switch the keyboard focus between the sidebar and the task list
 j/k, ↑/↓    Navigate the focused panel (down/up)
-J/K         Navigate the sidebar without moving focus
+J/K         Navigate the sidebar without moving focus; the cursor also
+            stops on the Labels and Projects group headers
 PageUp/Dn   Scroll the focused panel a page; on the first/last page the
             cursor jumps to the first/last entry
 Home/End    Jump to the first/last entry of the focused panel
 ←/→         Collapse/expand the selected task's subtasks, one level
             per press (collapsed by default)
-J/K         Navigate the sidebar without moving focus; the cursor also
-            stops on the Labels and Projects group headers
 H/L         Collapse/expand the folder or group under the sidebar cursor
             (always sidebar, without moving focus)
 Mouse       Click to select a panel and focus it, scroll wheel to scroll;

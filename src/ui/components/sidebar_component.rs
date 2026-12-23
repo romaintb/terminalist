@@ -220,7 +220,10 @@ impl SidebarComponent {
                     }
                 }
 
-                let depth = if project.parent_uuid.is_some() { 1 } else { 0 };
+                // Depth counts the Projects group as the top of the hierarchy:
+                // a top-level project sits one level under the header, a
+                // subproject one more.
+                let depth = 1 + usize::from(project.parent_uuid.is_some());
                 let has_children = has_children_map.get(&project.uuid).copied().unwrap_or(false);
                 let is_expanded = self.folder_states.get(&project.uuid.to_string()).copied().unwrap_or(true); // Default to expanded
 
@@ -1039,6 +1042,10 @@ mod tests {
         let projects: Vec<project::Model> = (0..20).map(|i| project_model(&format!("P{i:02}"))).collect();
         let last_uuid = projects[19].uuid;
         let mut sidebar = sidebar_with(projects, Vec::new());
+        // The Projects group starts folded; expand it so paging has something
+        // to page through.
+        sidebar.projects_expanded = true;
+        sidebar.build_item_list();
         sidebar.viewport_height = 5;
 
         // 3 views + Labels header + Projects header + 20 projects = 25 rows.
@@ -1098,6 +1105,10 @@ mod tests {
     #[test]
     fn page_keys_jump_to_ends_when_the_list_fits_one_screen() {
         let mut sidebar = sidebar_with(vec![project_model("Alpha")], Vec::new());
+        // The Projects group starts folded; expand it so the project is a
+        // selectable entry.
+        sidebar.projects_expanded = true;
+        sidebar.build_item_list();
         sidebar.viewport_height = 10;
 
         // 6 items (3 views + Labels header + Projects header + 1 project) fit
@@ -1113,6 +1124,10 @@ mod tests {
         let projects: Vec<project::Model> = (0..10).map(|i| project_model(&format!("P{i:02}"))).collect();
         let last_uuid = projects[9].uuid;
         let mut sidebar = sidebar_with(projects, Vec::new());
+        // The Projects group starts folded; expand it so the last project is
+        // a selectable entry.
+        sidebar.projects_expanded = true;
+        sidebar.build_item_list();
 
         // 3 views + Labels header + Projects header + 10 projects = 15 rows.
         assert!(matches!(
@@ -1135,6 +1150,10 @@ mod tests {
         child.parent_uuid = Some(parent.uuid);
         let mut sidebar = sidebar_with(vec![parent, child], Vec::new());
         sidebar.set_focused(false);
+        // The Projects group starts folded; expand it so the parent project
+        // is a visible row.
+        sidebar.projects_expanded = true;
+        sidebar.build_item_list();
 
         // Cursor on the parent: 3 views + Labels header + Projects header = index 5.
         sidebar.list_state.select(Some(5));
