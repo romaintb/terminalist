@@ -35,3 +35,14 @@ fn every_due_shorthand_has_its_own_message() {
     unique.dedup();
     assert_eq!(unique.len(), messages.len(), "duplicate message in {messages:?}");
 }
+
+/// An explicit ISO day reaches Todoist unchanged, and anything that is not a day is
+/// rejected before a request is made.
+#[test]
+fn iso_dates_parse_and_round_trip() {
+    let due: Due = "2030-04-17".parse().unwrap();
+    assert_eq!(due, Due::Date(NaiveDate::from_ymd_opt(2030, 4, 17).unwrap()));
+    assert_eq!(due.date(), "2030-04-17");
+    assert!("2030-02-30".parse::<Due>().is_err());
+    assert!("fri".parse::<Due>().is_err());
+}

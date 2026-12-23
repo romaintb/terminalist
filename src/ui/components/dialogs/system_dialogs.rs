@@ -222,6 +222,7 @@ a           Create new task
 e           Edit selected task
 d           Delete task (with confirmation), or restore a deleted one
 p           Cycle task priority
+s           Set task due date to any day (YYYY-MM-DD)
 t           Set task due date to today
 T           Set task due date to tomorrow
 w           Set task due date to next week (Monday)

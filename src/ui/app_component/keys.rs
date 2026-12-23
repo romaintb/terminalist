@@ -145,6 +145,15 @@ impl AppComponent {
                 info!("Global key: '/' - opening task search dialog");
                 Action::ShowDialog(DialogType::TaskSearch)
             }
+            KeyCode::Char('s') => {
+                if let Some(task) = self.task_list.get_selected_task() {
+                    info!("Global key: 's' - opening due date dialog for task '{}'", task.content);
+                    Action::ShowDialog(DialogType::DueDate { task_uuid: task.uuid })
+                } else {
+                    info!("Global key: 's' - no task selected");
+                    Action::ShowDialog(DialogType::Info(UI_NO_TASK_SELECTED_DUE_DATE.to_string()))
+                }
+            }
             KeyCode::Char(c @ ('t' | 'T' | 'w' | 'W')) => {
                 let due = match c {
                     't' => Due::Today,

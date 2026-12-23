@@ -57,6 +57,40 @@ fn test_task_edit_tab_cycles_projects() {
     assert_eq!(dialog.selected_task_project_uuid, Some(inbox.uuid));
 }
 
+/// Typing an ISO day submits it as the task's due date.
+#[test]
+fn test_due_date_dialog_accepts_iso() {
+    let task_uuid = Uuid::new_v4();
+    let mut dialog = DialogComponent::new();
+    dialog.update(Action::ShowDialog(DialogType::DueDate { task_uuid }));
+    for c in "2030-04-17".chars() {
+        press(&mut dialog, KeyCode::Char(c));
+    }
+    match press(&mut dialog, KeyCode::Enter) {
+        Action::SetTaskDue(uuid, due) => {
+            assert_eq!(uuid, task_uuid);
+            assert_eq!(due.date(), "2030-04-17");
+        }
+        other => panic!("expected SetTaskDue, got {other:?}"),
+    }
+    assert!(!dialog.is_visible());
+}
+
+/// Anything that is not ISO stays in the field with an error instead of reaching Todoist.
+#[test]
+fn test_due_date_dialog_rejects_other_formats() {
+    let mut dialog = DialogComponent::new();
+    dialog.update(Action::ShowDialog(DialogType::DueDate {
+        task_uuid: Uuid::new_v4(),
+    }));
+    for c in "fri".chars() {
+        press(&mut dialog, KeyCode::Char(c));
+    }
+    assert!(matches!(press(&mut dialog, KeyCode::Enter), Action::None));
+    assert!(dialog.is_visible());
+    assert_eq!(dialog.input_buffer, "fri");
+}
+
 /// Saving after Tab asks for the move; saving without Tab does not.
 #[test]
 fn test_task_edit_submits_move_only_when_project_changed() {

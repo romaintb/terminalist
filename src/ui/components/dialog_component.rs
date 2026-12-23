@@ -11,6 +11,7 @@ use crate::theme::Theme;
 use crate::ui::components::task_list_item_component::{ListItem as TaskListItem, TaskItem};
 use crate::ui::core::{
     actions::{Action, DialogType},
+    operations::Due,
     Component,
 };
 use crossterm::event::{KeyCode, KeyEvent};
@@ -44,6 +45,7 @@ pub struct DialogComponent {
     pub dialog_type: Option<DialogType>,
     pub input_buffer: String,
     pub cursor_position: usize,
+    pub input_error: Option<String>,
     pub projects: Vec<project::Model>,
     pub labels: Vec<label::Model>,
     pub tasks: Vec<task::Model>,
@@ -73,6 +75,7 @@ impl DialogComponent {
             dialog_type: None,
             input_buffer: String::new(),
             cursor_position: 0,
+            input_error: None,
             projects: Vec::new(),
             labels: Vec::new(),
             tasks: Vec::new(),
@@ -253,6 +256,17 @@ impl DialogComponent {
                     Action::None
                 }
             }
+            Some(DialogType::DueDate { task_uuid }) => match self.input_buffer.trim().parse::<Due>() {
+                Ok(due) => {
+                    let action = Action::SetTaskDue(*task_uuid, due);
+                    self.clear_dialog();
+                    action
+                }
+                Err(_) => {
+                    self.input_error = Some("Use YYYY-MM-DD, e.g. 2026-12-31".to_string());
+                    Action::None
+                }
+            },
             Some(DialogType::DeleteConfirmation { item_type, item_uuid }) => match item_type.as_str() {
                 "task" => {
                     let action = Action::DeleteTask(*item_uuid);
@@ -279,6 +293,7 @@ impl DialogComponent {
         self.dialog_type = None;
         self.input_buffer.clear();
         self.cursor_position = 0;
+        self.input_error = None;
         self.selected_project_index = 0;
         self.selected_parent_project_index = None;
         self.selected_task_project_uuid = None; // Reset to Inbox for task creation
@@ -386,6 +401,17 @@ impl DialogComponent {
             &projects,
             selected,
             true, // is_editing
+            &self.theme,
+        );
+    }
+
+    fn render_due_date_dialog(&self, f: &mut Frame, area: Rect) {
+        task_dialogs::render_due_date_dialog(
+            f,
+            area,
+            &self.input_buffer,
+            self.cursor_position,
+            self.input_error.as_deref(),
             &self.theme,
         );
     }
@@ -660,7 +686,9 @@ impl Component for DialogComponent {
                     Action::None
                 }
                 code => {
-                    self.handle_input_key(code);
+                    if self.handle_input_key(code) {
+                        self.input_error = None;
+                    }
                     Action::None
                 }
             },
@@ -720,6 +748,7 @@ impl Component for DialogComponent {
                         self.cursor_position = 0;
                     }
                 }
+                self.input_error = None;
                 self.dialog_type = Some(dialog_type.clone());
                 // Only reset project index for non-task-creation dialogs
                 if !is_task_creation {
@@ -757,6 +786,9 @@ impl Component for DialogComponent {
                 }
                 DialogType::LabelEdit { .. } => {
                     self.render_label_edit_dialog(f, rect);
+                }
+                DialogType::DueDate { .. } => {
+                    self.render_due_date_dialog(f, rect);
                 }
                 DialogType::DeleteConfirmation { item_type, .. } => {
                     self.render_delete_confirmation_dialog(f, rect, &item_type);

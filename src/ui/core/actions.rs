@@ -127,6 +127,9 @@ pub enum DialogType {
         label_uuid: Uuid,
         name: String,
     },
+    DueDate {
+        task_uuid: Uuid,
+    },
     DeleteConfirmation {
         item_type: String,
         item_uuid: Uuid,

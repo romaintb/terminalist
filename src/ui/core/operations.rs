@@ -9,13 +9,15 @@ use crate::sync::SyncService;
 use crate::utils::datetime;
 use uuid::Uuid;
 
-/// The due dates a key binding can set. Todoist takes a plain date string.
+/// The due dates a key binding can set, or an arbitrary day. Todoist takes a plain date
+/// string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Due {
     Today,
     Tomorrow,
     NextWeek,
     Weekend,
+    Date(chrono::NaiveDate),
 }
 
 impl Due {
@@ -28,18 +30,32 @@ impl Due {
             Due::Tomorrow => datetime::format_date_with_offset(1),
             Due::NextWeek => datetime::format_ymd(datetime::next_weekday(today, chrono::Weekday::Mon)),
             Due::Weekend => datetime::format_ymd(datetime::next_weekday(today, chrono::Weekday::Sat)),
+            Due::Date(date) => datetime::format_ymd(date),
         }
     }
 
     /// What to tell the user once the due date lands.
     #[must_use]
-    pub fn success(self) -> &'static str {
+    pub fn success(self) -> String {
         match self {
-            Due::Today => SUCCESS_TASK_DUE_TODAY,
-            Due::Tomorrow => SUCCESS_TASK_DUE_TOMORROW,
-            Due::NextWeek => SUCCESS_TASK_DUE_MONDAY,
-            Due::Weekend => SUCCESS_TASK_DUE_SATURDAY,
+            Due::Today => SUCCESS_TASK_DUE_TODAY.to_string(),
+            Due::Tomorrow => SUCCESS_TASK_DUE_TOMORROW.to_string(),
+            Due::NextWeek => SUCCESS_TASK_DUE_MONDAY.to_string(),
+            Due::Weekend => SUCCESS_TASK_DUE_SATURDAY.to_string(),
+            Due::Date(date) => format!(
+                "✅ Task due date set to {}",
+                datetime::format_human_date(&datetime::format_ymd(date))
+            ),
         }
+    }
+}
+
+impl std::str::FromStr for Due {
+    type Err = chrono::ParseError;
+
+    /// Parses an ISO `YYYY-MM-DD` date into a due date.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        datetime::parse_date(s.trim()).map(Due::Date)
     }
 }
 
@@ -119,7 +135,7 @@ impl Operation {
     /// Runs the operation, reporting either the message to show on success or the one
     /// to show on failure.
     pub async fn run(self, sync: SyncService) -> Result<String, String> {
-        fn done(success: &str, subject: impl std::fmt::Display) -> Result<String, String> {
+        fn done(success: impl std::fmt::Display, subject: impl std::fmt::Display) -> Result<String, String> {
             Ok(format!("{success}: {subject}"))
         }
         fn failed(error: &str, e: impl std::fmt::Display) -> Result<String, String> {
