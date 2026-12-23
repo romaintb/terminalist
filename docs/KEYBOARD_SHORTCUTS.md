@@ -16,14 +16,14 @@ The interface has two panels: the sidebar (views, projects, labels) and the task
 Navigation keys act on the focused panel, except `J`/`K` which always navigate the sidebar:
 
 - **`j/k`** or **`↓/↑`** Navigate the focused panel (down/up)
-- **`J/K`** Navigate the sidebar without moving focus
+- **`J/K`** Navigate the sidebar without moving focus; the cursor also stops on the Labels and Projects group headers
 - **`PageUp`/`PageDown`** (fn+↑/↓ on macOS) Scroll the focused panel by one page, keeping the cursor on its screen row; on the first/last page the cursor jumps to the first/last entry
 - **`Home`/`End`** Jump to the first/last entry of the focused panel
 - **`→`** Expand the subtasks of the selected task, one level per press; tasks with subtasks are marked by a `▸`/`▾` chevron on their left (collapsed by default)
 - **`←`** Collapse the subtasks of the selected task
-- **`H`** Collapse the folder under the sidebar cursor (always sidebar, without moving focus)
-- **`L`** Expand the folder under the sidebar cursor (always sidebar, without moving focus)
-- **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll
+- **`H`** Collapse the folder or group under the sidebar cursor (always sidebar, without moving focus)
+- **`L`** Expand the folder or group under the sidebar cursor (always sidebar, without moving focus)
+- **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll; clicking a Labels/Projects group header collapses or expands it
 
 ## Task Management
 
@@ -43,13 +43,11 @@ Act with the task list focused:
 
 Act with the sidebar focused:
 
-- **`a`** Create a new project
+- **`a`** On the Projects (or Labels) group header: create a new project (or label); anywhere else, create a new project
 - **`e`** Edit the project or label under the sidebar cursor
 - **`d`** Delete the project or label under the sidebar cursor (with confirmation)
 
 The uppercase **`A`**, **`E`** and **`D`** always perform these sidebar actions without moving focus.
-
-> Labels cannot be created from the keyboard. Create them in another Todoist client; they arrive by sync.
 
 ## System
 
@@ -83,7 +81,7 @@ The uppercase **`A`**, **`E`** and **`D`** always perform these sidebar actions 
 - **Main Area**: Sidebar (views, projects, labels) | Tasks list (main area) - side by side
 
 ### Components
-- **Sidebar (Left)**: Today, Tomorrow and Upcoming views, then a hierarchical display of all Todoist projects and labels
+- **Sidebar (Left)**: The Inbox project and the Today, Tomorrow and Upcoming views on top, then all labels grouped under a collapsible **Labels** header and all projects under a collapsible **Projects** header
   - Configurable width via `sidebar_width` in config
   - Hidden and shown with `b`, and `sidebar_visible` sets the state at startup
   - Long project names are automatically truncated with ellipsis (…)

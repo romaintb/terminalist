@@ -13,11 +13,20 @@ use ratatui::{
     widgets::ListItem,
 };
 
+/// Which sidebar group a collapsible header represents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupKind {
+    Labels,
+    Projects,
+}
+
 /// Types of items that can appear in the sidebar
 #[derive(Clone, Debug)]
 pub enum SidebarItemType {
     /// Special views (Today, Tomorrow, Upcoming)
     SpecialView { name: String, selection: SidebarSelection },
+    /// Collapsible group header (Labels, Projects)
+    Group { kind: GroupKind, is_expanded: bool },
     /// Project item
     Project {
         project: project::Model,
@@ -43,9 +52,6 @@ pub trait SidebarItem {
     /// Whether this item can be selected (navigated to)
     fn is_selectable(&self) -> bool;
 
-    /// Whether this item can be folded/unfolded
-    fn is_foldable(&self) -> bool;
-
     /// Get the selection for this item (if selectable)
     fn get_selection(&self) -> Option<SidebarSelection>;
 }
@@ -54,7 +60,7 @@ impl SidebarItem for SidebarItemType {
     fn render<'a>(
         &'a self,
         current_selection: &'a SidebarSelection,
-        _is_selected: bool,
+        is_selected: bool,
         theme: &'a Theme,
     ) -> ListItem<'a> {
         match self {
@@ -76,6 +82,27 @@ impl SidebarItem for SidebarItemType {
                 ListItem::new(Line::from(vec![
                     Span::styled(icon.to_string(), style),
                     Span::styled(name.clone(), style),
+                ]))
+            }
+
+            SidebarItemType::Group { kind, is_expanded } => {
+                // A group header is the only item styled by the cursor rather than by
+                // the selection: it names no view, so nothing else can highlight it.
+                let style = if is_selected {
+                    Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(theme.text_muted)
+                };
+
+                let arrow = if *is_expanded { "▼ " } else { "▶ " };
+                let name = match kind {
+                    GroupKind::Labels => "Labels",
+                    GroupKind::Projects => "Projects",
+                };
+
+                ListItem::new(Line::from(vec![
+                    Span::styled(arrow.to_string(), style),
+                    Span::styled(name.to_string(), style),
                 ]))
             }
 
@@ -150,13 +177,12 @@ impl SidebarItem for SidebarItemType {
         true
     }
 
-    fn is_foldable(&self) -> bool {
-        matches!(self, SidebarItemType::Project { has_children, .. } if *has_children)
-    }
-
     fn get_selection(&self) -> Option<SidebarSelection> {
         match self {
             SidebarItemType::SpecialView { selection, .. } => Some(*selection),
+            // A group header names no view: the cursor can rest on it, but
+            // navigating to it changes nothing.
+            SidebarItemType::Group { .. } => None,
             SidebarItemType::Project { project, .. } => Some(SidebarSelection::Project(project.uuid)),
             SidebarItemType::Label { label, .. } => Some(SidebarSelection::Label(label.uuid)),
         }

@@ -207,16 +207,20 @@ PageUp/Dn   Scroll the focused panel a page; on the first/last page the
 Home/End    Jump to the first/last entry of the focused panel
 ←/→         Collapse/expand the selected task's subtasks, one level
             per press (collapsed by default)
-H/L         Collapse/expand the folder under the sidebar cursor
+J/K         Navigate the sidebar without moving focus; the cursor also
+            stops on the Labels and Projects group headers
+H/L         Collapse/expand the folder or group under the sidebar cursor
             (always sidebar, without moving focus)
-Mouse       Click to select a panel and focus it, scroll wheel to scroll
+Mouse       Click to select a panel and focus it, scroll wheel to scroll;
+            clicking a Labels/Projects group header folds it
 Enter       Confirm action / toggle the selected task
 Esc         Close the dialog on screen, or quit if none is open
 
 MANAGEMENT
 ----------
 Management keys act on the focused panel:
-a           Create a task (task list) or a project (sidebar)
+a           Create a task (task list); on the sidebar, create a project,
+            or on a Labels/Projects group header what it holds
 e           Edit the selected task, or the project/label under the
             sidebar cursor
 d           Delete the selected task, or the project/label under the
@@ -258,7 +262,8 @@ TASK STATUS INDICATORS
 
 LAYOUT DETAILS
 --------------
-Left pane:  Views, projects and labels, with selection
+Left pane:  Inbox and views on top, labels and projects grouped under
+            collapsible Labels and Projects headers
 Right pane: Tasks for the selected sidebar entry
 Focus:      Tab moves the keyboard focus; the focused panel's
             border and title are highlighted
