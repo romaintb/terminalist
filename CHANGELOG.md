@@ -10,10 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Task list paging** - `PageUp`/`PageDown` (fn+↑/↓ on macOS) scroll the task list by one page and keep the cursor on its screen row; on the first/last page the cursor jumps to the first/last task.
 - **Collapsed subtask lists** - Subtasks start hidden; a `▸`/`▾` chevron on a task's left marks parents, and `→`/`←` expand and collapse them one level at a time. Which tasks are expanded is remembered per view, like Todoist.
-- **Sidebar groups** - Labels and projects are grouped under collapsible **Labels** and **Projects** headers; `H`/`L` (or a click) folds a group, and `a` on a header opens the matching creation dialog. The Inbox project stays top-level above Today, outside any group. Both groups start folded; the group holding the active view reveals itself, and navigating to a hidden entry unfolds its group.
+- **Sidebar groups** - Labels and projects are grouped under collapsible **Labels** and **Projects** headers; `H`/`L` (or a click) folds a group, and `A` on a header opens the matching creation dialog. The Inbox project stays top-level above Today, outside any group. Both groups start folded; the group holding the active view reveals itself, and navigating to a hidden entry unfolds its group.
 
 ### Changed
-- **Aligned sidebar rows** - Every sidebar row reserves a fold slot, an icon and a single space before the name, so the names line up in one column down the whole sidebar (subprojects indent by two spaces, like the task list). The Inbox gets a `✉` envelope icon, group headers carry the icon of what they hold, and only the row under the cursor is highlighted.
+- **`A` answers only on a group header** - `A` no longer opens the project creation dialog from anywhere: it creates a project on the Projects header, a label on the Labels header, and does nothing elsewhere. `a` always starts task creation.
+- **Aligned sidebar rows** - Every sidebar row reserves a fold slot, an icon and a single space before the name, and the indent shows the hierarchy: group headers at the top, their labels and projects one level in, subprojects one more. The Inbox gets a `✉` envelope icon, group headers carry the icon of what they hold, and only the row under the cursor is highlighted.
 - **Merged status and priority markers** - The status square is now filled with the task's priority color (P1 red, P2 orange, P3 blue; P4 stays an uncolored outline), replacing the separate priority flag. Completed tasks keep the green `☒` cross.
 - **Plain-space subtask indent** - The `└─` tree connector in front of each subtask is gone; the hierarchy is shown by the indent alone, like Todoist.
 

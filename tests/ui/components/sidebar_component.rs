@@ -238,10 +238,10 @@ fn groups_collapse_with_h_and_l() {
     );
 }
 
-/// 'a' on a group header opens the creation dialog for what the group holds;
-/// anywhere else the key falls through to the task list.
+/// 'A' on a group header opens the creation dialog for what the group holds;
+/// anywhere else the key does nothing.
 #[test]
-fn a_on_group_headers_creates_project_or_label() {
+fn capital_a_on_group_headers_creates_project_or_label() {
     let inbox = inbox_project_model();
     let alpha = project_model("Alpha");
     let urgent = label_model("urgent");
@@ -254,7 +254,7 @@ fn a_on_group_headers_creates_project_or_label() {
     for _ in 0..3 {
         sidebar.handle_key_events(shift(KeyCode::Char('J')));
     }
-    let on_labels_header = sidebar.handle_key_events(plain(KeyCode::Char('a')));
+    let on_labels_header = sidebar.handle_key_events(plain(KeyCode::Char('A')));
     assert!(
         matches!(on_labels_header, Action::ShowDialog(DialogType::LabelCreation)),
         "expected the label creation dialog, got {on_labels_header:?}"
@@ -267,17 +267,18 @@ fn a_on_group_headers_creates_project_or_label() {
         "the cursor rests on the Projects header"
     );
 
-    let on_projects_header = sidebar.handle_key_events(plain(KeyCode::Char('a')));
+    let on_projects_header = sidebar.handle_key_events(plain(KeyCode::Char('A')));
     assert!(
         matches!(on_projects_header, Action::ShowDialog(DialogType::ProjectCreation)),
         "expected the project creation dialog, got {on_projects_header:?}"
     );
 }
 
-/// With the cursor on a regular entry, 'a' is not the sidebar's to answer: it
-/// returns no action so the task list can start task creation.
+/// 'a' never gets an answer from the sidebar — not on regular entries, not on
+/// group headers: it always falls through to the task list, where it starts
+/// task creation.
 #[test]
-fn a_on_regular_entry_falls_through() {
+fn a_falls_through_everywhere_in_the_sidebar() {
     let mut sidebar = SidebarComponent::new();
     sidebar.update_data(
         vec![inbox_project_model(), project_model("Alpha")],
@@ -285,10 +286,46 @@ fn a_on_regular_entry_falls_through() {
     );
 
     // The cursor starts on the selection (Today).
-    let action = sidebar.handle_key_events(plain(KeyCode::Char('a')));
+    let on_today = sidebar.handle_key_events(plain(KeyCode::Char('a')));
     assert!(
-        matches!(action, Action::None),
-        "expected the key to fall through, got {action:?}"
+        matches!(on_today, Action::None),
+        "expected the key to fall through, got {on_today:?}"
+    );
+
+    // Walk the cursor onto the Labels header: 'a' falls through there too.
+    for _ in 0..3 {
+        sidebar.handle_key_events(shift(KeyCode::Char('J')));
+    }
+    let on_header = sidebar.handle_key_events(plain(KeyCode::Char('a')));
+    assert!(
+        matches!(on_header, Action::None),
+        "expected the key to fall through on a group header, got {on_header:?}"
+    );
+}
+
+/// 'A' off the group headers does nothing: the sidebar returns no action and
+/// no other component answers the key.
+#[test]
+fn capital_a_elsewhere_does_nothing() {
+    let alpha = project_model("Alpha");
+
+    let mut sidebar = SidebarComponent::new();
+    sidebar.update_data(vec![inbox_project_model(), alpha.clone()], vec![label_model("urgent")]);
+
+    // The cursor starts on the selection (Today).
+    let on_today = sidebar.handle_key_events(plain(KeyCode::Char('A')));
+    assert!(
+        matches!(on_today, Action::None),
+        "expected no action off the group headers, got {on_today:?}"
+    );
+
+    // Navigate to a project: the group reveals and the cursor anchors on a
+    // regular project row.
+    sidebar.update(Action::NavigateToSidebar(SidebarSelection::Project(alpha.uuid)));
+    let on_project = sidebar.handle_key_events(plain(KeyCode::Char('A')));
+    assert!(
+        matches!(on_project, Action::None),
+        "expected no action on a project row, got {on_project:?}"
     );
 }
 
@@ -415,8 +452,9 @@ fn only_the_row_under_the_cursor_is_highlighted() {
     );
 }
 
-/// Every row renders [indent][fold slot][icon][space]name, so the names line
-/// up in one column down the whole sidebar and the icon never touches the name.
+/// Every row renders [indent][fold slot][icon][space]name: the indent shows
+/// the hierarchy — group headers at the top, their labels and projects one
+/// level in, subprojects one more — and the icon never touches the name.
 #[test]
 fn rows_align_names_in_one_column() {
     let inbox = inbox_project_model();
@@ -444,7 +482,9 @@ fn rows_align_names_in_one_column() {
 
     // Rows render inside the block border, one per item below the top border.
     // Before every name: the border, the fold slot, the icon and a single
-    // space — four columns — plus two columns of indent per nesting level.
+    // space — four columns — plus two columns of indent per hierarchy level.
+    // The group headers sit at the top of the hierarchy, their labels and
+    // projects one level in, subprojects one more.
     for (index, item) in sidebar.items().iter().enumerate() {
         let row = 1 + index as u16;
         let (name, depth) = match item {
@@ -457,8 +497,10 @@ fn rows_align_names_in_one_column() {
                 .to_string(),
                 0,
             ),
+            // The inbox renders outside the groups, at the top like them.
+            SidebarItemType::Project { project, depth, .. } if project.is_inbox_project => (project.name.clone(), 0),
             SidebarItemType::Project { project, depth, .. } => (project.name.clone(), *depth),
-            SidebarItemType::Label { label } => (label.name.clone(), 0),
+            SidebarItemType::Label { label } => (label.name.clone(), 1),
         };
         let name_col = 1 + 4 + 2 * depth as u16;
 

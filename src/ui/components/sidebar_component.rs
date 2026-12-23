@@ -192,7 +192,10 @@ impl SidebarComponent {
                     }
                 }
 
-                let depth = if project.parent_uuid.is_some() { 1 } else { 0 };
+                // Depth counts the Projects group as the top of the hierarchy:
+                // a top-level project sits one level under the header, a
+                // subproject one more.
+                let depth = 1 + usize::from(project.parent_uuid.is_some());
                 let has_children = has_children_map.get(&project.uuid).copied().unwrap_or(false);
                 let is_expanded = self.folder_states.get(&project.uuid.to_string()).copied().unwrap_or(true); // Default to expanded
 
@@ -517,10 +520,10 @@ impl Component for SidebarComponent {
                 }
                 Action::None
             }
-            KeyCode::Char('a') => {
-                // On a group header, 'a' creates what the group holds: a project
-                // or a label. Anywhere else the key falls through to the task
-                // list, where it starts task creation.
+            KeyCode::Char('A') => {
+                // On a group header, 'A' creates what the group holds: a
+                // project or a label. Anywhere else the key does nothing — no
+                // other component answers it.
                 if let Some(SidebarItemType::Group { kind, .. }) =
                     self.list_state.selected().and_then(|index| self.items.get(index))
                 {

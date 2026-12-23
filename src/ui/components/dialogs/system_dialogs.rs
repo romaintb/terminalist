@@ -213,9 +213,8 @@ Esc         Close the dialog on screen, or quit if none is open
 
 PROJECT & LABEL MANAGEMENT
 --------------------------
-A           Create new project
-a           On the Projects/Labels group header in the sidebar: create
-            new project or label
+A           On the Projects/Labels group header in the sidebar: create
+            new project or label; anywhere else it does nothing
 E           Edit selected item (project or label)
 D           Delete selected item (project or label)
 

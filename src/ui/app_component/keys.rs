@@ -71,10 +71,6 @@ impl AppComponent {
                 info!("Global key: 'G' - opening logs dialog");
                 Action::ShowDialog(DialogType::Logs)
             }
-            KeyCode::Char('A') => {
-                info!("Global key: 'A' - opening project creation dialog");
-                Action::ShowDialog(DialogType::ProjectCreation)
-            }
             KeyCode::Char('D') => match self.selected() {
                 Selected::Project(project) => {
                     info!(

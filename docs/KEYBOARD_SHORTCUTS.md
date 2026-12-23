@@ -27,8 +27,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ## Project and Label Management
 
-- **`A`** Create new project
-- **`a`** On the Projects (or Labels) group header in the sidebar: create a new project (or label); anywhere else it creates a new task
+- **`A`** On the Projects (or Labels) group header in the sidebar: create a new project (or label); anywhere else it does nothing
 - **`E`** Edit the selected project or label
 - **`D`** Delete the selected project or label (with confirmation)
 
