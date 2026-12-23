@@ -10,6 +10,7 @@ pub const INFO: &str = "ⓘ";
 pub const WARNING: &str = "⚠";
 pub const PROJECT_REGULAR: &str = "#";
 pub const PROJECT_FAVORITE: &str = "★";
+pub const INBOX: &str = "✉";
 pub const LABEL: &str = "◉";
 pub const TODAY: &str = "◷";
 pub const TOMORROW: &str = "◶";
