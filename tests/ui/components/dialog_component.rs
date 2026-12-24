@@ -78,3 +78,52 @@ fn test_task_edit_submits_move_only_when_project_changed() {
         other => panic!("expected EditTask, got {other:?}"),
     }
 }
+
+/// 'y' on an error dialog asks the app layer to copy its message, instead of the usual
+/// any-key-dismisses behavior.
+#[test]
+fn test_error_dialog_y_requests_copy_of_the_message() {
+    let mut dialog = DialogComponent::new();
+    dialog.update(Action::ShowDialog(DialogType::Error("boom".to_string())));
+
+    let action = press(&mut dialog, KeyCode::Char('y'));
+    assert!(matches!(action, Action::CopyDialogMessageToClipboard(message) if message == "boom"));
+}
+
+/// Info and error dialogs share the same key handling, so 'y' copies there too.
+#[test]
+fn test_info_dialog_y_requests_copy_of_the_message() {
+    let mut dialog = DialogComponent::new();
+    dialog.update(Action::ShowDialog(DialogType::Info("fyi".to_string())));
+
+    let action = press(&mut dialog, KeyCode::Char('y'));
+    assert!(matches!(action, Action::CopyDialogMessageToClipboard(message) if message == "fyi"));
+}
+
+/// Scroll keys still scroll an error dialog instead of being swallowed by the copy key.
+#[test]
+fn test_error_dialog_scroll_keys_still_scroll() {
+    let mut dialog = DialogComponent::new();
+    dialog.update(Action::ShowDialog(DialogType::Error("boom".to_string())));
+
+    assert!(matches!(press(&mut dialog, KeyCode::Down), Action::None));
+    assert!(matches!(press(&mut dialog, KeyCode::Char('j')), Action::None));
+}
+
+/// Any other key still dismisses the error dialog, same as before the copy key was added.
+#[test]
+fn test_error_dialog_other_key_still_dismisses() {
+    let mut dialog = DialogComponent::new();
+    dialog.update(Action::ShowDialog(DialogType::Error("boom".to_string())));
+
+    assert!(matches!(press(&mut dialog, KeyCode::Char('x')), Action::HideDialog));
+}
+
+/// Any other key still dismisses the info dialog, same as the error dialog.
+#[test]
+fn test_info_dialog_other_key_still_dismisses() {
+    let mut dialog = DialogComponent::new();
+    dialog.update(Action::ShowDialog(DialogType::Info("fyi".to_string())));
+
+    assert!(matches!(press(&mut dialog, KeyCode::Char('x')), Action::HideDialog));
+}

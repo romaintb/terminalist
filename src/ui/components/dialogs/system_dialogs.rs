@@ -30,7 +30,7 @@ fn render_scrollable_message_dialog(
     let dialog_area = LayoutManager::centered_rect_lines(config.width_percent, config.height_lines, area);
     f.render_widget(Clear, dialog_area);
 
-    let instructions = "Press any key to continue • j/k to scroll if needed";
+    let instructions = "Press 'y' to copy • any other key to continue • j/k to scroll if needed";
 
     let block = Block::default()
         .borders(Borders::ALL)

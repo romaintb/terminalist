@@ -62,6 +62,7 @@ pub enum Action {
     },
     RestoreTask(Uuid),
     CopyTaskToClipboard(Uuid),
+    CopyDialogMessageToClipboard(String),
 
     // Project operations
     CreateProject {
