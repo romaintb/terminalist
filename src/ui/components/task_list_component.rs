@@ -855,6 +855,13 @@ impl Component for TaskListComponent {
                     Action::ShowDialog(DialogType::Info(UI_NO_TASK_SELECTED_DUE_DATE.to_string()))
                 }
             }
+            KeyCode::Char('y') => {
+                if let Some(task) = self.get_selected_task() {
+                    Action::CopyTaskToClipboard(task.uuid)
+                } else {
+                    Action::None
+                }
+            }
             _ => Action::None,
         }
     }

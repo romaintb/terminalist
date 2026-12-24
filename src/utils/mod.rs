@@ -6,6 +6,7 @@
 //!
 //! # Available Utilities
 //!
+//! - [`clipboard`] - Copying text to the system clipboard
 //! - [`datetime`] - Date and time formatting, parsing, and manipulation functions
 //!
 //! # Purpose
@@ -26,4 +27,5 @@
 //! - **Performance** - Efficient implementations suitable for frequent use
 //! - **Testability** - Easy to unit test with clear inputs and outputs
 
+pub mod clipboard;
 pub mod datetime;
