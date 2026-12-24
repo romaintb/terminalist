@@ -11,7 +11,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **`J/K`** Navigate between sidebar entries (down/up); the cursor also stops on the Labels and Projects group headers
 - **`H`** Collapse the folder or group under the sidebar cursor
 - **`L`** Expand the folder or group under the sidebar cursor
-- **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll; clicking a Labels/Projects group header collapses or expands it
+- **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll; clicking a Labels/Projects group header collapses or expands it; clicking a task's chevron collapses or expands its subtasks
 
 ## Task Management
 

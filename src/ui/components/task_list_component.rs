@@ -501,6 +501,19 @@ impl TaskListComponent {
                     if let Some(logical_index) = self.physical_to_logical_index(clicked_index) {
                         self.selected_index = logical_index;
                         self.update_list_state();
+
+                        // A click on a parent task's chevron toggles its subtask
+                        // list instead of just selecting the row; the border
+                        // takes up the area's first column.
+                        if let Some(TaskListItemType::Task(task_item)) = self.items.get(clicked_index) {
+                            if task_item.child_count > 0 {
+                                let content_column = mouse.column.saturating_sub(area.x + 1);
+                                if task_item.chevron_columns().contains(&content_column) {
+                                    let task_uuid = task_item.task.uuid;
+                                    self.toggle_task(task_uuid);
+                                }
+                            }
+                        }
                     }
                 }
                 Action::None
@@ -536,11 +549,7 @@ impl TaskListComponent {
     /// so grandchildren stay hidden until the child is expanded too.
     fn expand_selected(&mut self) {
         if let Some(uuid) = self.get_selected_task().map(|task| task.uuid) {
-            if self.get_child_task_count(&uuid) > 0 && !self.is_expanded(&uuid) {
-                self.expanded_tasks.entry(self.sidebar_selection).or_default().insert(uuid);
-                self.build_item_list();
-                self.update_list_state();
-            }
+            self.expand_task(uuid);
         }
     }
 
@@ -550,13 +559,42 @@ impl TaskListComponent {
     /// again restores its sub-lists the way they were.
     fn collapse_selected(&mut self) {
         if let Some(uuid) = self.get_selected_task().map(|task| task.uuid) {
-            if self.is_expanded(&uuid) {
-                if let Some(expanded) = self.expanded_tasks.get_mut(&self.sidebar_selection) {
-                    expanded.remove(&uuid);
-                }
-                self.build_item_list();
-                self.update_list_state();
+            self.collapse_task(uuid);
+        }
+    }
+
+    /// Expand `task_uuid`'s subtask list in the current view, if it has one.
+    ///
+    /// One call reveals one level: every child keeps its own collapsed state,
+    /// so grandchildren stay hidden until the child is expanded too.
+    fn expand_task(&mut self, task_uuid: Uuid) {
+        if self.get_child_task_count(&task_uuid) > 0 && !self.is_expanded(&task_uuid) {
+            self.expanded_tasks.entry(self.sidebar_selection).or_default().insert(task_uuid);
+            self.build_item_list();
+            self.update_list_state();
+        }
+    }
+
+    /// Collapse `task_uuid`'s subtask list in the current view.
+    ///
+    /// Expansion entries deeper in the tree are kept, so expanding the task
+    /// again restores its sub-lists the way they were.
+    fn collapse_task(&mut self, task_uuid: Uuid) {
+        if self.is_expanded(&task_uuid) {
+            if let Some(expanded) = self.expanded_tasks.get_mut(&self.sidebar_selection) {
+                expanded.remove(&task_uuid);
             }
+            self.build_item_list();
+            self.update_list_state();
+        }
+    }
+
+    /// Flip `task_uuid`'s subtask list between expanded and collapsed.
+    fn toggle_task(&mut self, task_uuid: Uuid) {
+        if self.is_expanded(&task_uuid) {
+            self.collapse_task(task_uuid);
+        } else {
+            self.expand_task(task_uuid);
         }
     }
 

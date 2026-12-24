@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Task list paging** - `PageUp`/`PageDown` (fn+↑/↓ on macOS) scroll the task list by one page and keep the cursor on its screen row; on the first/last page the cursor jumps to the first/last task.
-- **Collapsed subtask lists** - Subtasks start hidden; a `▸`/`▾` chevron on a task's left marks parents, and `→`/`←` expand and collapse them one level at a time. Which tasks are expanded is remembered per view, like Todoist.
+- **Collapsed subtask lists** - Subtasks start hidden; a `▸`/`▾` chevron on a task's left marks parents, and `→`/`←` (or a click on the chevron) expand and collapse them one level at a time. Which tasks are expanded is remembered per view, like Todoist.
 - **Sidebar groups** - Labels and projects are grouped under collapsible **Labels** and **Projects** headers; `H`/`L` (or a click) folds a group, and `A` on a header opens the matching creation dialog. The Inbox project stays top-level above Today, outside any group. Both groups start folded; the group holding the active view reveals itself, and navigating to a hidden entry unfolds its group.
 
 ### Changed
