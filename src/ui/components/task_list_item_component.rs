@@ -92,6 +92,14 @@ impl TaskItem {
 }
 
 impl TaskItem {
+    /// Column range of the expand/collapse chevron slot, relative to the row's
+    /// left edge. Shared by rendering and mouse hit-testing so the two never
+    /// drift apart if the indent width changes.
+    pub fn chevron_columns(&self) -> std::ops::Range<u16> {
+        let start = (self.depth * INDENT_WIDTH) as u16;
+        start..start + INDENT_WIDTH as u16
+    }
+
     /// The styled spans of this task's row, in order: subtask indent, expand/collapse
     /// chevron, status square, task content, and the trailing project, due-date
     /// and metadata badges.
@@ -411,6 +419,15 @@ mod tests {
 
         let line: String = spans_at_depth(2).iter().map(|span| span.content.to_string()).collect();
         assert!(!line.contains('└'), "the tree connector is gone: {line}");
+    }
+
+    #[test]
+    fn chevron_columns_track_the_indent() {
+        let task_at_depth = |depth: usize| TaskItem::new(make_task(1), depth, 1, false, None, Vec::new());
+
+        assert_eq!(task_at_depth(0).chevron_columns(), 0..2);
+        assert_eq!(task_at_depth(1).chevron_columns(), 2..4);
+        assert_eq!(task_at_depth(2).chevron_columns(), 4..6);
     }
 
     #[test]

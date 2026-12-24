@@ -1,4 +1,5 @@
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::layout::Rect;
 use terminalist::config::DisplayConfig;
 use terminalist::entities::{project, section, task};
 use terminalist::theme::Theme;
@@ -238,4 +239,143 @@ fn test_subtasks_collapse_and_expand_with_left_and_right() {
     press(&mut component, KeyCode::Left);
     assert_eq!(rendered_task_contents(&component), vec!["parent"]);
     assert_eq!(rendered_lines(&component), vec!["▸ ☐ parent #Project"]);
+}
+
+/// Click a cell in the task list, as if the component occupied the whole
+/// 40x10 area starting at the origin: row 0 is the top border, row 1 the
+/// first item, and so on; column 0 is the left border.
+fn click(component: &mut TaskListComponent, physical_row: u16, column: u16) {
+    let area = Rect::new(0, 0, 40, 10);
+    component.handle_mouse(
+        MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: area.x + 1 + column,
+            row: area.y + 1 + physical_row,
+            modifiers: KeyModifiers::NONE,
+        },
+        area,
+    );
+}
+
+/// Clicking a parent task's chevron toggles its subtask list, just like `→`/`←`,
+/// and moves the cursor onto the clicked task.
+#[test]
+fn test_click_on_chevron_toggles_subtasks() {
+    let project_uuid = Uuid::new_v4();
+    let parent = task_model(project_uuid, None, "parent");
+    let mut child = task_model(project_uuid, None, "child");
+    child.parent_uuid = Some(parent.uuid);
+
+    let mut component = TaskListComponent::new();
+    component.update_data(
+        vec![parent, child],
+        Vec::new(),
+        vec![project_model(project_uuid)],
+        Vec::new(),
+        SidebarSelection::Project(project_uuid),
+    );
+    assert_eq!(rendered_task_contents(&component), vec!["parent"]);
+
+    // The parent is the only row (physical index 0); its chevron sits in
+    // column 0 at depth 0.
+    click(&mut component, 0, 0);
+    assert_eq!(rendered_task_contents(&component), vec!["parent", "child"]);
+    assert_eq!(
+        component.get_selected_task().map(|t| t.content.as_str()),
+        Some("parent")
+    );
+
+    // Clicking it again collapses the subtask list.
+    click(&mut component, 0, 0);
+    assert_eq!(rendered_task_contents(&component), vec!["parent"]);
+}
+
+/// A click elsewhere on the row only selects the task; the subtask list is
+/// left untouched.
+#[test]
+fn test_click_on_task_content_only_selects() {
+    let project_uuid = Uuid::new_v4();
+    let parent = task_model(project_uuid, None, "parent");
+    let mut child = task_model(project_uuid, None, "child");
+    child.parent_uuid = Some(parent.uuid);
+
+    let mut component = TaskListComponent::new();
+    component.update_data(
+        vec![parent, child],
+        Vec::new(),
+        vec![project_model(project_uuid)],
+        Vec::new(),
+        SidebarSelection::Project(project_uuid),
+    );
+
+    // Column 4 lands past the chevron (columns 0..2), on the status square.
+    click(&mut component, 0, 4);
+    assert_eq!(rendered_task_contents(&component), vec!["parent"], "still collapsed");
+    assert_eq!(
+        component.get_selected_task().map(|t| t.content.as_str()),
+        Some("parent")
+    );
+}
+
+/// A leaf task keeps a blank chevron slot; clicking it does nothing beyond
+/// selecting the row.
+#[test]
+fn test_click_on_leaf_chevron_slot_does_not_panic_or_expand() {
+    let project_uuid = Uuid::new_v4();
+    let leaf = task_model(project_uuid, None, "leaf");
+
+    let mut component = TaskListComponent::new();
+    component.update_data(
+        vec![leaf],
+        Vec::new(),
+        vec![project_model(project_uuid)],
+        Vec::new(),
+        SidebarSelection::Project(project_uuid),
+    );
+
+    click(&mut component, 0, 0);
+    assert_eq!(rendered_task_contents(&component), vec!["leaf"]);
+    assert_eq!(component.get_selected_task().map(|t| t.content.as_str()), Some("leaf"));
+}
+
+/// A nested child's chevron sits one indent width to the right of its
+/// parent's; clicking the parent's column on the child's row does nothing,
+/// and clicking the child's own column toggles its grandchild.
+#[test]
+fn test_click_on_nested_chevron_uses_its_own_column() {
+    let project_uuid = Uuid::new_v4();
+    let parent = task_model(project_uuid, None, "parent");
+    let mut child = task_model(project_uuid, None, "child");
+    child.parent_uuid = Some(parent.uuid);
+    let mut grandchild = task_model(project_uuid, None, "grandchild");
+    grandchild.parent_uuid = Some(child.uuid);
+
+    let mut component = TaskListComponent::new();
+    component.update_data(
+        vec![parent, child, grandchild],
+        Vec::new(),
+        vec![project_model(project_uuid)],
+        Vec::new(),
+        SidebarSelection::Project(project_uuid),
+    );
+
+    // Reveal the child first (parent is row 0, chevron at column 0).
+    click(&mut component, 0, 0);
+    assert_eq!(rendered_task_contents(&component), vec!["parent", "child"]);
+
+    // The child is now row 1. Its chevron is shifted to column 2 by its
+    // depth-1 indent; clicking column 0 (the parent's own column) misses it.
+    click(&mut component, 1, 0);
+    assert_eq!(
+        rendered_task_contents(&component),
+        vec!["parent", "child"],
+        "missed the chevron"
+    );
+
+    // Clicking the child's actual chevron column reveals the grandchild.
+    click(&mut component, 1, 2);
+    assert_eq!(
+        rendered_task_contents(&component),
+        vec!["parent", "child", "grandchild"]
+    );
 }

@@ -23,7 +23,7 @@ Navigation keys act on the focused panel, except `J`/`K` which always navigate t
 - **`←`** In the task list, collapse the subtasks of the selected task. In the sidebar, collapse the folder or group under the cursor
 - **`H`** Collapse the folder or group under the sidebar cursor (always sidebar, without moving focus)
 - **`L`** Expand the folder or group under the sidebar cursor (always sidebar, without moving focus)
-- **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll; clicking a Labels/Projects group header collapses or expands it
+- **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll; clicking a Labels/Projects group header collapses or expands it; clicking a task's chevron collapses or expands its subtasks
 
 ## Task Management
 
