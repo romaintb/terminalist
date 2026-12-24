@@ -30,7 +30,9 @@ fn render_scrollable_message_dialog(
     let dialog_area = LayoutManager::centered_rect_lines(config.width_percent, config.height_lines, area);
     f.render_widget(Clear, dialog_area);
 
-    let instructions = "Press 'y' to copy • any other key to continue • j/k to scroll if needed";
+    // Kept terse so it survives the narrower info dialog at an 80-column terminal;
+    // a truncated hint is what hides the copy key from the people who need it.
+    let instructions = "'y' copy • j/k scroll • any key closes";
 
     let block = Block::default()
         .borders(Borders::ALL)
@@ -229,6 +231,7 @@ A/E/D       Always create/edit/delete on the sidebar without moving focus
 Space       Toggle the task: complete a pending one, restore a completed
             or deleted one
 p           Cycle task priority
+y           Copy the selected task's content to the clipboard
 t           Set task due date to today
 T           Set task due date to tomorrow
 w           Set task due date to next week (Monday)
@@ -247,6 +250,12 @@ GENERAL CONTROLS
 h           Toggle help panel
 b           Toggle sidebar visibility
 q           Quit application
+
+INFO & ERROR DIALOGS
+--------------------
+y           Copy the dialog's message to the clipboard
+j/k         Scroll a message too long for the box
+Any key     Close the dialog
 
 HELP PANEL SCROLLING
 --------------------

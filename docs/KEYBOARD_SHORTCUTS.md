@@ -70,7 +70,7 @@ The uppercase **`A`**, **`E`** and **`D`** always perform these sidebar actions 
 - **Type** In the search dialog, filter all tasks by content as you type
 - **`Left/Right`** Move the cursor in the input field
 - **`Backspace/Delete`** Edit the input field
-- **`y`** In the info and error dialogs, copy their message to the clipboard; any other key closes them
+- **`y`** In the info and error dialogs, copy their message to the clipboard; `j/k` scrolls a long message and any other key closes them
 
 ## Help Panel Scrolling
 
