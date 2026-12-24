@@ -50,23 +50,17 @@ pub fn create_task_badges(
     badges
 }
 
-/// Create priority badges with flag symbols
+/// The fill color of an active task's status square, by priority.
+///
+/// Matches Todoist's priority colors: P1 red, P2 orange, P3 blue. P4 (the
+/// default) and any unknown value carry no color — the square stays an
+/// uncolored outline.
 #[must_use]
-pub fn create_priority_badge(priority: i32) -> Option<Span<'static>> {
+pub fn priority_color(priority: i32) -> Option<Color> {
     match priority {
-        4 => Some(Span::styled(
-            "⚑",
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-        )), // P1 = red flag
-        3 => Some(Span::styled(
-            "⚑",
-            Style::default().fg(Color::Rgb(255, 165, 0)).add_modifier(Modifier::BOLD),
-        )), // P2 = orange flag
-        2 => Some(Span::styled(
-            "⚑",
-            Style::default().fg(Color::Blue).add_modifier(Modifier::BOLD),
-        )), // P3 = blue flag
-        1 => Some(Span::styled("⚐", Style::default().fg(Color::White))), // P4 = white flag (default color)
-        _ => Some(Span::styled("⚐", Style::default().fg(Color::White))), // Unknown priority = P4 = white flag
+        4 => Some(Color::Red),              // P1
+        3 => Some(Color::Rgb(255, 165, 0)), // P2
+        2 => Some(Color::Blue),             // P3
+        _ => None,                          // P4 and unknown: uncolored
     }
 }

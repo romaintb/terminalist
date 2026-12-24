@@ -160,9 +160,10 @@ impl AppComponent {
 
     /// Update all components with current data
     fn sync_component_data(&mut self) {
-        // Update sidebar
-        self.sidebar.update_data(self.state.projects.clone(), self.state.labels.clone());
+        // Update sidebar. The selection is pushed before the data so the cursor
+        // anchors to the fresh selection, not to a stale one.
         self.sidebar.selection = self.state.sidebar_selection;
+        self.sidebar.update_data(self.state.projects.clone(), self.state.labels.clone());
         self.sidebar.update_theme(self.config.theme.clone());
 
         // Update task list
