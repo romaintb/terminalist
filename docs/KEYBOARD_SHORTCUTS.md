@@ -52,6 +52,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **Type** In the search dialog, filter all tasks by content as you type
 - **`Left/Right`** Move the cursor in the input field
 - **`Backspace/Delete`** Edit the input field
+- **`y`** In the info and error dialogs, copy their message to the clipboard; any other key closes them
 
 ## Help Panel Scrolling
 

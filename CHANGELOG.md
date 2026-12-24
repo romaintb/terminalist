@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Collapsed subtask lists** - Subtasks start hidden; a `▸`/`▾` chevron on a task's left marks parents, and `→`/`←` (or a click on the chevron) expand and collapse them one level at a time. Which tasks are expanded is remembered per view, like Todoist.
 - **Sidebar groups** - Labels and projects are grouped under collapsible **Labels** and **Projects** headers; `H`/`L` (or a click) folds a group, and `A` on a header opens the matching creation dialog. The Inbox project stays top-level above Today, outside any group. Both groups start folded; the group holding the active view reveals itself, and navigating to a hidden entry unfolds its group.
 - **Copy task to clipboard** - `y` copies the selected task's content to the system clipboard, via the terminal's OSC 52 sequence so it works over SSH too; a corner toast confirms it.
+- **Copy dialog message to clipboard** - `y` in the info and error dialogs copies their message to the system clipboard, confirmed by the same corner toast; both dialogs' hint now says so, and any other key still closes them as before.
 
 ### Changed
 - **`A` answers only on a group header** - `A` no longer opens the project creation dialog from anywhere: it creates a project on the Projects header, a label on the Labels header, and does nothing elsewhere. `a` always starts task creation.

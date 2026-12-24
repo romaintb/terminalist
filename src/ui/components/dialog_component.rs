@@ -617,10 +617,12 @@ impl Component for DialogComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
         match &self.dialog_type {
             None => Action::None,
-            // Scrollable dialogs. Any key that does not scroll dismisses the info and error
-            // ones; help and logs keep their own dismiss keys and ignore the rest.
-            Some(DialogType::Info(_) | DialogType::Error(_)) => {
-                if self.handle_scroll_key(key.code) {
+            // 'y' copies the message instead of dismissing the dialog; everything else
+            // follows the same scroll-or-dismiss rule as the other scrollable dialogs.
+            Some(DialogType::Info(message) | DialogType::Error(message)) => {
+                if key.code == KeyCode::Char('y') {
+                    Action::CopyDialogMessageToClipboard(message.clone())
+                } else if self.handle_scroll_key(key.code) {
                     Action::None
                 } else {
                     Action::HideDialog
