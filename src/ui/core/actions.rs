@@ -49,6 +49,7 @@ pub enum Action {
         move_to_project: Option<Uuid>,
     },
     RestoreTask(Uuid),
+    CopyTaskToClipboard(Uuid),
 
     // Project operations
     CreateProject {

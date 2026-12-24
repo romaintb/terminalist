@@ -20,6 +20,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **`e`** Edit selected task
 - **`d`** or **`Delete`** Delete selected task (with confirmation). A deleted task is restored instead.
 - **`p`** Cycle task priority
+- **`y`** Copy the selected task's content to the clipboard
 - **`t`** Set task due date to today
 - **`T`** Set task due date to tomorrow
 - **`w`** Set task due date to next week (Monday)

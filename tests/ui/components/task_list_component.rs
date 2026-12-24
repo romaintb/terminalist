@@ -5,6 +5,7 @@ use terminalist::entities::{project, section, task};
 use terminalist::theme::Theme;
 use terminalist::ui::components::task_list_item_component::{TaskItem, TaskListItemType};
 use terminalist::ui::components::TaskListComponent;
+use terminalist::ui::core::actions::Action;
 use terminalist::ui::core::{Component, SidebarSelection};
 use uuid::Uuid;
 
@@ -378,4 +379,33 @@ fn test_click_on_nested_chevron_uses_its_own_column() {
         rendered_task_contents(&component),
         vec!["parent", "child", "grandchild"]
     );
+}
+
+/// `y` asks the app layer to copy the selected task to the clipboard; the component
+/// itself does not touch the clipboard, it only names the task.
+#[test]
+fn test_y_requests_copy_of_the_selected_task() {
+    let project_uuid = Uuid::new_v4();
+    let task = task_model(project_uuid, None, "buy milk");
+    let task_uuid = task.uuid;
+
+    let mut component = TaskListComponent::new();
+    component.update_data(
+        vec![task],
+        Vec::new(),
+        vec![project_model(project_uuid)],
+        Vec::new(),
+        SidebarSelection::Project(project_uuid),
+    );
+
+    let action = component.handle_key_events(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
+    assert!(matches!(action, Action::CopyTaskToClipboard(uuid) if uuid == task_uuid));
+}
+
+/// With nothing selected (an empty list), `y` does nothing.
+#[test]
+fn test_y_without_a_selected_task_does_nothing() {
+    let mut component = TaskListComponent::new();
+    let action = component.handle_key_events(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
+    assert!(matches!(action, Action::None));
 }

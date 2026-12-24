@@ -818,6 +818,13 @@ impl Component for TaskListComponent {
                     Action::None
                 }
             }
+            KeyCode::Char('y') => {
+                if let Some(task) = self.get_selected_task() {
+                    Action::CopyTaskToClipboard(task.uuid)
+                } else {
+                    Action::None
+                }
+            }
             _ => Action::None,
         }
     }
