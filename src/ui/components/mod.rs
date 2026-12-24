@@ -52,4 +52,5 @@ pub mod task_list_item_component;
 // Re-exports for use across the crate
 pub use dialog_component::DialogComponent;
 pub use sidebar_component::SidebarComponent;
+pub use sidebar_item_component::{GroupKind, SidebarItemType};
 pub use task_list_component::TaskListComponent;

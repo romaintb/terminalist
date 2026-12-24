@@ -9,6 +9,7 @@ use crate::ui::components::toast::Toast;
 use crate::ui::core::actions::Action;
 use crate::ui::core::operations::Operation;
 use crate::ui::core::{LoadKind, SidebarSelection};
+use crate::utils::clipboard;
 use log::info;
 
 impl AppComponent {
@@ -173,6 +174,37 @@ impl AppComponent {
             Action::RestoreTask(task) => {
                 info!("Task: Restoring {}", self.describe_task(task));
                 self.spawn(Operation::RestoreTask(task));
+                Action::None
+            }
+            Action::CopyDialogMessageToClipboard(message) => {
+                info!("Dialog: Copying message to clipboard");
+                match clipboard::copy_to_clipboard(&message) {
+                    Ok(()) => {
+                        self.toast = Some(Toast::success(SUCCESS_COPIED_TO_CLIPBOARD, &self.config.theme));
+                    }
+                    Err(e) => {
+                        info!("Dialog: Clipboard copy failed: {}", e);
+                        self.toast = Some(Toast::error(ERROR_CLIPBOARD_COPY_FAILED, &self.config.theme));
+                    }
+                }
+                Action::None
+            }
+            Action::CopyTaskToClipboard(task) => {
+                match self.state.tasks.iter().find(|t| t.uuid == task) {
+                    Some(found) => {
+                        info!("Task: Copying {} to clipboard", self.describe_task(task));
+                        match clipboard::copy_to_clipboard(&found.content) {
+                            Ok(()) => {
+                                self.toast = Some(Toast::success(SUCCESS_COPIED_TO_CLIPBOARD, &self.config.theme));
+                            }
+                            Err(e) => {
+                                info!("Task: Clipboard copy failed for {}: {}", task, e);
+                                self.toast = Some(Toast::error(ERROR_CLIPBOARD_COPY_FAILED, &self.config.theme));
+                            }
+                        }
+                    }
+                    None => info!("Task: Cannot copy, task {} not found", task),
+                }
                 Action::None
             }
             Action::CreateProject { name, parent_uuid } => {

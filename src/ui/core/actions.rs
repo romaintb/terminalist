@@ -7,7 +7,7 @@ use uuid::Uuid;
 /// Projects and labels are named by their local UUID rather than by a position in the loaded
 /// vectors. A sync that adds, removes or reorders a project would otherwise slide the
 /// selection onto a different one without anything noticing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum SidebarSelection {
     #[default]
     Today, // Today view (special view)
@@ -49,6 +49,8 @@ pub enum Action {
         move_to_project: Option<Uuid>,
     },
     RestoreTask(Uuid),
+    CopyTaskToClipboard(Uuid),
+    CopyDialogMessageToClipboard(String),
 
     // Project operations
     CreateProject {

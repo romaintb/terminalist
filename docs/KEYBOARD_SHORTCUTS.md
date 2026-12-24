@@ -6,10 +6,12 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 - **`j/k`** or **`↓/↑`** Navigate between tasks (down/up)
 - **`PageUp`/`PageDown`** (fn+↑/↓ on macOS) Scroll the task list by one page, keeping the cursor on its screen row; on the first/last page the cursor jumps to the first/last task
-- **`J/K`** Navigate between sidebar entries (down/up)
-- **`H`** Collapse the folder under the sidebar cursor
-- **`L`** Expand the folder under the sidebar cursor
-- **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll
+- **`→`** Expand the subtasks of the selected task, one level per press; tasks with subtasks are marked by a `▸`/`▾` chevron on their left (collapsed by default)
+- **`←`** Collapse the subtasks of the selected task
+- **`J/K`** Navigate between sidebar entries (down/up); the cursor also stops on the Labels and Projects group headers
+- **`H`** Collapse the folder or group under the sidebar cursor
+- **`L`** Expand the folder or group under the sidebar cursor
+- **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll; clicking a Labels/Projects group header collapses or expands it; clicking a task's chevron collapses or expands its subtasks
 
 ## Task Management
 
@@ -18,6 +20,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **`e`** Edit selected task
 - **`d`** or **`Delete`** Delete selected task (with confirmation). A deleted task is restored instead.
 - **`p`** Cycle task priority
+- **`y`** Copy the selected task's content to the clipboard
 - **`t`** Set task due date to today
 - **`T`** Set task due date to tomorrow
 - **`w`** Set task due date to next week (Monday)
@@ -25,7 +28,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ## Project and Label Management
 
-- **`A`** Create new project
+- **`A`** On the Projects (or Labels) group header in the sidebar: create a new project (or label); anywhere else it does nothing
 - **`E`** Edit the selected project or label
 - **`D`** Delete the selected project or label (with confirmation)
 
@@ -49,6 +52,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **Type** In the search dialog, filter all tasks by content as you type
 - **`Left/Right`** Move the cursor in the input field
 - **`Backspace/Delete`** Edit the input field
+- **`y`** In the info and error dialogs, copy their message to the clipboard; `j/k` scrolls a long message and any other key closes them
 
 ## Help Panel Scrolling
 
@@ -61,11 +65,11 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **Main Area**: Sidebar (views, projects, labels) | Tasks list (main area) - side by side
 
 ### Components
-- **Sidebar (Left)**: Today, Tomorrow and Upcoming views, then a hierarchical display of all Todoist projects and labels
+- **Sidebar (Left)**: The Inbox project and the Today, Tomorrow and Upcoming views on top, then all labels grouped under a collapsible **Labels** header and all projects under a collapsible **Projects** header; both groups start folded, and the group holding the active view reveals itself
   - Configurable width via `sidebar_width` in config
   - Hidden and shown with `b`, and `sidebar_visible` sets the state at startup
   - Long project names are automatically truncated with ellipsis (…)
-  - Parent-child relationships clearly shown
+  - Subtasks indented under their parent with plain spaces
 - **Tasks List (Right)**: Shows tasks for the currently selected sidebar entry
   - Takes remaining width after the sidebar
   - Displays task content, priority, labels, and status
@@ -74,8 +78,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ### Task Display Features
 Tasks are displayed with:
-- **Status Icons**: ☐ (pending), ☒ (completed), ✗ (deleted)
-- **Priority Flags**: a coloured flag before the content - ⚑ red (P1, urgent), ⚑ orange (P2, high), ⚑ blue (P3, medium), ⚐ white (P4, normal).
+- **Status Squares**: the square left of a task shows both its state and its priority - ■ red (P1, urgent), ■ orange (P2, high), ■ blue (P3, medium) or an uncolored ☐ outline (P4, normal) for active tasks; ☒ (completed), ✗ (deleted)
 - **Label Badges**: Colored badges showing task labels
 - **Task Content**: Truncated to fit the display width
 - **Completion Visual**: Completed tasks appear dimmed

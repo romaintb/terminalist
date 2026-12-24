@@ -30,7 +30,9 @@ fn render_scrollable_message_dialog(
     let dialog_area = LayoutManager::centered_rect_lines(config.width_percent, config.height_lines, area);
     f.render_widget(Clear, dialog_area);
 
-    let instructions = "Press any key to continue • j/k to scroll if needed";
+    // Kept terse so it survives the narrower info dialog at an 80-column terminal;
+    // a truncated hint is what hides the copy key from the people who need it.
+    let instructions = "'y' copy • j/k scroll • any key closes";
 
     let block = Block::default()
         .borders(Borders::ALL)
@@ -202,15 +204,19 @@ NAVIGATION
 j/k         Navigate tasks (down/up)
 PageUp/Dn   Scroll tasks a page; on the first/last page the cursor
             jumps to the first/last task
-J/K         Navigate sidebar entries (down/up)
-H/L         Collapse/expand the folder under the sidebar cursor
+←/→         Collapse/expand the selected task's subtasks, one level
+            per press (collapsed by default)
+J/K         Navigate sidebar entries (down/up); the cursor also stops
+            on the Labels and Projects group headers
+H/L         Collapse/expand the folder or group under the sidebar cursor
 Mouse       Click sidebar items or tasks, scroll wheel to scroll
 Enter       Select project/task or confirm action
 Esc         Close the dialog on screen, or quit if none is open
 
 PROJECT & LABEL MANAGEMENT
 --------------------------
-A           Create new project
+A           On the Projects/Labels group header in the sidebar: create
+            new project or label; anywhere else it does nothing
 E           Edit selected item (project or label)
 D           Delete selected item (project or label)
 
@@ -222,6 +228,7 @@ a           Create new task
 e           Edit selected task
 d           Delete task (with confirmation), or restore a deleted one
 p           Cycle task priority
+y           Copy the selected task's content to the clipboard
 t           Set task due date to today
 T           Set task due date to tomorrow
 w           Set task due date to next week (Monday)
@@ -241,6 +248,12 @@ h           Toggle help panel
 b           Toggle sidebar visibility
 q           Quit application
 
+INFO & ERROR DIALOGS
+--------------------
+y           Copy the dialog's message to the clipboard
+j/k         Scroll a message too long for the box
+Any key     Close the dialog
+
 HELP PANEL SCROLLING
 --------------------
 ↑↓          Scroll help content up/down
@@ -255,7 +268,8 @@ TASK STATUS INDICATORS
 
 LAYOUT DETAILS
 --------------
-Left pane:  Views, projects and labels, with selection
+Left pane:  Inbox and views on top, labels and projects grouped under
+            collapsible Labels and Projects headers
 Right pane: Tasks for the selected sidebar entry
 Help:       Modal overlay with scrollable content
 Sync:       Corner toast, it does not block the interface
