@@ -5,11 +5,12 @@
 //! handles task selection, keyboard navigation, and user interactions.
 
 use crate::config::DisplayConfig;
-use crate::constants::{HEADER_OVERDUE, HEADER_TODAY, HEADER_TOMORROW};
+use crate::constants::{HEADER_OVERDUE, HEADER_TODAY, HEADER_TOMORROW, UI_NO_TASK_SELECTED_DUE_DATE};
 use crate::entities::{label, project, section, task};
 use crate::theme::Theme;
 use crate::ui::components::scrollbar_helper::ScrollbarHelper;
 use crate::ui::components::task_list_item_component::{ListItem, TaskItem, TaskListItemType};
+use crate::ui::core::operations::Due;
 use crate::ui::core::SidebarSelection;
 use crate::ui::core::{
     actions::{Action, DialogType},
@@ -18,6 +19,7 @@ use crate::ui::core::{
 use crate::utils::datetime;
 use chrono::{Duration, Local};
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use log::info;
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
@@ -52,6 +54,10 @@ pub struct TaskListComponent {
     /// Height of the scrollable task area in rows, refreshed on every render.
     /// The paging keys use it to scroll by exactly one viewport.
     viewport_height: usize,
+    /// Whether the task list currently owns the keyboard. Synced from
+    /// `AppComponent` on every event; the focused panel draws an accent border.
+    /// Defaults to `true` so the task list owns the keyboard on startup.
+    focused: bool,
     theme: Theme,
 }
 
@@ -75,8 +81,14 @@ impl TaskListComponent {
             display_config: DisplayConfig::default(),
             scrollbar_helper: ScrollbarHelper::new(),
             viewport_height: 0,
+            focused: true,
             theme: Theme::default(),
         }
+    }
+
+    /// Whether the task list currently owns the keyboard.
+    pub fn set_focused(&mut self, focused: bool) {
+        self.focused = focused;
     }
 
     pub fn update_display_config(&mut self, display_config: DisplayConfig) {
@@ -642,6 +654,12 @@ impl TaskListComponent {
 
 impl Component for TaskListComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
+        // Strict focus: without it the task list ignores every key, and the
+        // event cascade falls through to the global bindings.
+        if !self.focused {
+            return Action::None;
+        }
+
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => {
                 self.previous_task();
@@ -657,6 +675,19 @@ impl Component for TaskListComponent {
             }
             KeyCode::PageDown => {
                 self.page_down();
+                Action::None
+            }
+            KeyCode::Home => {
+                self.selected_index = 0;
+                self.update_list_state();
+                Action::None
+            }
+            KeyCode::End => {
+                let selectable_count = self.items.iter().filter(|item| item.is_selectable()).count();
+                if selectable_count > 0 {
+                    self.selected_index = selectable_count - 1;
+                    self.update_list_state();
+                }
                 Action::None
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
@@ -712,6 +743,21 @@ impl Component for TaskListComponent {
                     Action::None
                 }
             }
+            KeyCode::Char(c @ ('t' | 'T' | 'w' | 'W')) => {
+                let due = match c {
+                    't' => Due::Today,
+                    'T' => Due::Tomorrow,
+                    'w' => Due::NextWeek,
+                    _ => Due::Weekend,
+                };
+                if let Some(task) = self.get_selected_task() {
+                    info!("Task list key: '{c}' - setting task '{}' due {due:?}", task.content);
+                    Action::SetTaskDue(task.uuid, due)
+                } else {
+                    info!("Task list key: '{c}' - no task selected");
+                    Action::ShowDialog(DialogType::Info(UI_NO_TASK_SELECTED_DUE_DATE.to_string()))
+                }
+            }
             _ => Action::None,
         }
     }
@@ -727,7 +773,9 @@ impl Component for TaskListComponent {
             let empty_message = match &self.sidebar_selection {
                 SidebarSelection::Today => "No tasks due today. Press 'a' to create a task or 'r' to sync.",
                 SidebarSelection::Tomorrow => "No tasks due tomorrow. Press 'a' to create a task or 'r' to sync.",
-                _ if self.projects.is_empty() => "No projects available. Press 'r' to sync or 'A' to create a project.",
+                _ if self.projects.is_empty() => {
+                    "No projects available. Press 'r' to sync, or Tab then 'a' to create a project."
+                }
                 _ => "No tasks in this view. Press 'a' to create a task.",
             };
 
@@ -735,14 +783,28 @@ impl Component for TaskListComponent {
         } else {
             List::new(self.create_list_items(list_area))
                 .highlight_style(Style::default().bg(self.theme.selection_bg).add_modifier(Modifier::BOLD))
-        }
-        .block(
+        };
+
+        // The focused panel announces itself with an accent border and title.
+        let (title_style, border_style) = if self.focused {
+            (
+                Style::default().fg(self.theme.accent),
+                Style::default().fg(self.theme.accent),
+            )
+        } else {
+            (
+                Style::default().fg(self.theme.text),
+                Style::default().fg(self.theme.border),
+            )
+        };
+
+        let tasks_list = tasks_list.block(
             Block::default()
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
                 .title("Tasks")
-                .title_style(Style::default().fg(self.theme.text))
-                .border_style(Style::default().fg(self.theme.border)),
+                .title_style(title_style)
+                .border_style(border_style),
         );
 
         // Update scrollbar state with current position and viewport info
@@ -919,5 +981,70 @@ mod tests {
         assert!(component.list_state.selected().is_none());
         assert_eq!(component.list_state.offset(), 0);
         assert!(component.get_selected_task().is_none());
+    }
+
+    #[test]
+    fn keys_are_ignored_without_focus() {
+        let mut component = component_with(make_tasks(3, &datetime::format_today(), "task"), 10);
+        component.set_focused(false);
+
+        for code in [
+            KeyCode::Char('j'),
+            KeyCode::Char('k'),
+            KeyCode::Char('a'),
+            KeyCode::Char('t'),
+            KeyCode::End,
+            KeyCode::PageDown,
+        ] {
+            assert!(
+                matches!(
+                    component.handle_key_events(KeyEvent::new(code, KeyModifiers::NONE)),
+                    Action::None
+                ),
+                "{code:?} should be ignored while the task list has no focus"
+            );
+        }
+        assert_eq!(selected_content(&component), "task 0", "the cursor must not move");
+    }
+
+    #[test]
+    fn home_and_end_jump_to_the_first_and_last_task() {
+        let mut component = component_with(make_tasks(3, &datetime::format_today(), "task"), 10);
+
+        press(&mut component, KeyCode::End);
+        assert_eq!(selected_content(&component), "task 2");
+
+        press(&mut component, KeyCode::Home);
+        assert_eq!(selected_content(&component), "task 0");
+    }
+
+    #[test]
+    fn due_date_keys_act_on_the_selected_task() {
+        let mut component = component_with(make_tasks(2, &datetime::format_today(), "task"), 10);
+        press(&mut component, KeyCode::Char('j')); // cursor on "task 1"
+
+        let action = component.handle_key_events(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        let selected_uuid = component.get_selected_task().expect("a task is selected").uuid;
+        assert!(
+            matches!(action, Action::SetTaskDue(uuid, Due::Today) if uuid == selected_uuid),
+            "'t' should set the selected task due today, got {action:?}"
+        );
+
+        let action = component.handle_key_events(KeyEvent::new(KeyCode::Char('W'), KeyModifiers::NONE));
+        assert!(
+            matches!(action, Action::SetTaskDue(_, Due::Weekend)),
+            "'W' should set the selected task due next Saturday, got {action:?}"
+        );
+    }
+
+    #[test]
+    fn due_date_keys_explain_themselves_without_a_selected_task() {
+        let mut component = component_with(Vec::new(), 10);
+
+        let action = component.handle_key_events(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE));
+        assert!(
+            matches!(action, Action::ShowDialog(DialogType::Info(_))),
+            "'w' without a task should open an info dialog, got {action:?}"
+        );
     }
 }
