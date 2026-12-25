@@ -16,16 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Task creation in the Inbox failed** - Creating a task with "None (Inbox)" selected no longer sends an empty `project_id` to Todoist; the task lands in the Inbox as intended.
 
 ### Changed
-- **Sidebar navigation** - `j`/`k` and `↓`/`↑` move the sidebar cursor, exactly like the task list. The sidebar-specific `J`/`K` and `Shift+↓`/`Shift+↑` are gone.
-- **Management keys are contextual** - `a`, `e` and `d` act on the focused panel: with the task list focused they manage the selected task, with the sidebar focused they manage the project or label under the cursor (`a` on the sidebar always creates a project). The uppercase `A`/`E`/`D` are gone.
-- **Strict panel focus** - Panel keys only reach the focused panel; global keys (`b`, `q`, `r`, `R` in debug mode, `/`, `?`, `G`, `Esc`, `Ctrl+C`) work either way.
+- **Sidebar navigation** - `j`/`k` and `↓`/`↑` navigate the focused panel, exactly like the task list, and the sidebar gains `PageUp`/`PageDown` and `Home`/`End`. `Shift+↓`/`Shift+↑` are gone.
+- **Legacy uppercase sidebar shortcuts stay direct** - `J`/`K`, `H`/`L` and `A`/`E`/`D` always act on the sidebar without moving focus, so the old sidebar-navigation-then-task-navigation flow still works without `Tab`.
+- **Management keys are contextual** - lowercase `a`, `e` and `d` act on the focused panel: with the task list focused they manage the selected task, with the sidebar focused they manage the project or label under the cursor (`a` on the sidebar always creates a project).
+- **Strict panel focus** - Panel keys only reach the focused panel (the legacy uppercase sidebar shortcuts excepted); global keys (`b`, `q`, `r`, `R` in debug mode, `/`, `?`, `G`, `Esc`, `Ctrl+C`) work either way.
 
 ### Fixed
 - **Key releases counted as presses** - Only key presses reach the UI now; terminals that also report key releases (Windows, kitty) no longer fire every binding twice.
 
 ### Removed
-- **`J`/`K` and `Shift+↓`/`Shift+↑`** - Sidebar navigation moved to `j`/`k` and `↓`/`↑` under panel focus.
-- **`A`/`E`/`D`** - Project and label management moved to the contextual `a`/`e`/`d` under panel focus.
+- **`Shift+↓`/`Shift+↑`** - Sidebar navigation moved to `j`/`k` and `↓`/`↑` under panel focus.
 
 ## [0.6.1] - 2026-11-23
 

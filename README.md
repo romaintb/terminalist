@@ -115,6 +115,7 @@ Essential keyboard shortcuts to get started:
 |-----|--------|
 | `Tab` | Switch focus between sidebar and task list |
 | `j/k` | Navigate the focused panel |
+| `J/K` | Navigate the sidebar without changing focus |
 | `Space` | Complete task |
 | `a` | Create a task (or a project, when the sidebar is focused) |
 | `/` | Search tasks |

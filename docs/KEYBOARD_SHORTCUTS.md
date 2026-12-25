@@ -7,19 +7,20 @@ This document lists all available keyboard shortcuts and TUI controls.
 The interface has two panels: the sidebar (views, projects, labels) and the task list. One of them owns the keyboard at any time; its border and title are highlighted in the accent colour.
 
 - **`Tab`** / **`Shift+Tab`** Switch the keyboard focus between the sidebar and the task list
-- Panel keys (navigation and management) act on the focused panel only; global keys work either way
+- Panel keys (navigation and management) act on the focused panel only, except the legacy uppercase sidebar shortcuts (`J`/`K`, `H`/`L`, `A`/`E`/`D`), which always act on the sidebar without moving focus; global keys work either way
 - **Mouse** A click on a panel moves the focus to it
 - Hiding the sidebar with `b` pulls the focus back to the task list
 
 ## Navigation
 
-Navigation keys act on the focused panel:
+Navigation keys act on the focused panel, except `J`/`K` which always navigate the sidebar:
 
 - **`j/k`** or **`↓/↑`** Navigate the focused panel (down/up)
+- **`J/K`** Navigate the sidebar without moving focus
 - **`PageUp`/`PageDown`** (fn+↑/↓ on macOS) Scroll the focused panel by one page, keeping the cursor on its screen row; on the first/last page the cursor jumps to the first/last entry
 - **`Home`/`End`** Jump to the first/last entry of the focused panel
-- **`H`** Collapse the folder under the sidebar cursor
-- **`L`** Expand the folder under the sidebar cursor
+- **`H`** Collapse the folder under the sidebar cursor (always sidebar, without moving focus)
+- **`L`** Expand the folder under the sidebar cursor (always sidebar, without moving focus)
 - **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll
 
 ## Task Management
@@ -43,6 +44,8 @@ Act with the sidebar focused:
 - **`a`** Create a new project
 - **`e`** Edit the project or label under the sidebar cursor
 - **`d`** Delete the project or label under the sidebar cursor (with confirmation)
+
+The uppercase **`A`**, **`E`** and **`D`** always perform these sidebar actions without moving focus.
 
 > Labels cannot be created from the keyboard. Create them in another Todoist client; they arrive by sync.
 

@@ -9,7 +9,7 @@ use terminalist::storage::LocalStorage;
 use terminalist::sync::SyncService;
 use terminalist::ui::app_component::AppComponent;
 use terminalist::ui::core::actions::DialogType;
-use terminalist::ui::core::{EventType, Focus};
+use terminalist::ui::core::{EventType, Focus, SidebarSelection};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -162,6 +162,29 @@ async fn a_click_focuses_the_panel_it_lands_in() {
     .await
     .unwrap();
     assert_eq!(app.focus(), Focus::Sidebar, "scrolling must not move the focus");
+
+    cleanup(app, storage, db_path).await;
+}
+
+#[tokio::test]
+async fn legacy_uppercase_sidebar_keys_do_not_move_focus() {
+    let (mut app, storage, db_path) = test_app().await;
+    assert_eq!(app.focus(), Focus::TaskList);
+    // A tick syncs the initial (empty) data into the sidebar items.
+    app.handle_event(EventType::Tick).await.unwrap();
+
+    // J/K navigate the sidebar while focus stays on the task list.
+    app.handle_event(key(KeyCode::Char('J'))).await.unwrap();
+    assert_eq!(app.state.sidebar_selection, SidebarSelection::Tomorrow);
+    assert_eq!(app.focus(), Focus::TaskList);
+    app.handle_event(key(KeyCode::Char('K'))).await.unwrap();
+    assert_eq!(app.state.sidebar_selection, SidebarSelection::Today);
+    assert_eq!(app.focus(), Focus::TaskList);
+
+    // Uppercase A opens project creation without stealing focus.
+    app.handle_event(key(KeyCode::Char('A'))).await.unwrap();
+    assert!(matches!(app.open_dialog(), Some(DialogType::ProjectCreation)));
+    assert_eq!(app.focus(), Focus::TaskList);
 
     cleanup(app, storage, db_path).await;
 }

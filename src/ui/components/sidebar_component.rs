@@ -515,9 +515,11 @@ impl Component for SidebarComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
         use crossterm::event::KeyModifiers;
 
-        // Strict focus: without it the sidebar ignores every key, and the event
-        // cascade falls through to the task list and the global bindings.
-        if !self.focused {
+        // Legacy uppercase sidebar shortcuts always act on the sidebar, even when
+        // the task list owns the keyboard, and never move focus. Other keys stay
+        // strict-focus gated, falling through to the task list and global bindings.
+        let legacy_sidebar_key = matches!(key.code, KeyCode::Char('J' | 'K' | 'H' | 'L' | 'A' | 'E' | 'D'));
+        if !self.focused && !legacy_sidebar_key {
             return Action::None;
         }
 
@@ -553,6 +555,8 @@ impl Component for SidebarComponent {
                 self.scroll_down();
                 Action::None
             }
+            KeyCode::Char('J') => self.select_next(),
+            KeyCode::Char('K') => self.select_previous(),
             KeyCode::Char('j') | KeyCode::Down => self.select_next(),
             KeyCode::Char('k') | KeyCode::Up => self.select_previous(),
             KeyCode::PageUp => self.page_up(),
@@ -561,11 +565,11 @@ impl Component for SidebarComponent {
             KeyCode::End => self.select_last(),
             // 'a' always creates a project, wherever the cursor sits: views and
             // labels have nothing to create, and label creation has no key entry.
-            KeyCode::Char('a') => {
+            KeyCode::Char('a' | 'A') => {
                 info!("Sidebar key: 'a' - opening project creation dialog");
                 Action::ShowDialog(DialogType::ProjectCreation)
             }
-            KeyCode::Char('e') => match self.selected() {
+            KeyCode::Char('e' | 'E') => match self.selected() {
                 Selected::Project(project) => {
                     info!(
                         "Sidebar key: 'e' - editing project '{}' (ID: {})",
@@ -592,7 +596,7 @@ impl Component for SidebarComponent {
                     Action::ShowDialog(DialogType::Error(format!("No {kind} selected to edit")))
                 }
             },
-            KeyCode::Char('d') => match self.selected() {
+            KeyCode::Char('d' | 'D') => match self.selected() {
                 Selected::Project(project) => {
                     info!(
                         "Sidebar key: 'd' - deleting project '{}' (ID: {})",
@@ -758,6 +762,50 @@ mod tests {
     }
 
     #[test]
+    fn legacy_uppercase_keys_work_without_focus() {
+        let alpha = project_model("Alpha");
+        let errand = label_model("Errand");
+        let mut sidebar = sidebar_with(vec![alpha.clone()], vec![errand.clone()]);
+        sidebar.set_focused(false);
+
+        // J/K navigate the sidebar even while the task list owns the keyboard.
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('J')),
+            Action::NavigateToSidebar(SidebarSelection::Tomorrow)
+        ));
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('K')),
+            Action::NavigateToSidebar(SidebarSelection::Today)
+        ));
+
+        // A/E/D manage the sidebar selection without needing focus first.
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('A')),
+            Action::ShowDialog(DialogType::ProjectCreation)
+        ));
+        sidebar.selection = SidebarSelection::Project(alpha.uuid);
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('E')),
+            Action::ShowDialog(DialogType::ProjectEdit { project_uuid, .. }) if project_uuid == alpha.uuid
+        ));
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('D')),
+            Action::ShowDialog(DialogType::DeleteConfirmation { item_type, item_uuid })
+                if item_type == "project" && item_uuid == alpha.uuid
+        ));
+        sidebar.selection = SidebarSelection::Label(errand.uuid);
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('E')),
+            Action::ShowDialog(DialogType::LabelEdit { label_uuid, .. }) if label_uuid == errand.uuid
+        ));
+        assert!(matches!(
+            press(&mut sidebar, KeyCode::Char('D')),
+            Action::ShowDialog(DialogType::DeleteConfirmation { item_type, item_uuid })
+                if item_type == "label" && item_uuid == errand.uuid
+        ));
+    }
+
+    #[test]
     fn j_and_k_move_the_selection() {
         let mut sidebar = sidebar_with(vec![project_model("Alpha"), project_model("Beta")], Vec::new());
 
@@ -879,8 +927,9 @@ mod tests {
         let mut child = project_model("Child");
         child.parent_uuid = Some(parent.uuid);
         let mut sidebar = sidebar_with(vec![parent, child], Vec::new());
+        sidebar.set_focused(false);
 
-        // Cursor on the parent (index 3, after the three views).
+        // Cursor on the parent (index 3, after the three views). H/L work without focus.
         sidebar.list_state.select(Some(3));
         press(&mut sidebar, KeyCode::Char('H'));
         assert_eq!(

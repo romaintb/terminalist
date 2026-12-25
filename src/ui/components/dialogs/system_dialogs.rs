@@ -201,10 +201,12 @@ NAVIGATION
 ----------
 Tab         Switch the keyboard focus between the sidebar and the task list
 j/k, ↑/↓    Navigate the focused panel (down/up)
+J/K         Navigate the sidebar without moving focus
 PageUp/Dn   Scroll the focused panel a page; on the first/last page the
             cursor jumps to the first/last entry
 Home/End    Jump to the first/last entry of the focused panel
 H/L         Collapse/expand the folder under the sidebar cursor
+            (always sidebar, without moving focus)
 Mouse       Click to select a panel and focus it, scroll wheel to scroll
 Enter       Confirm action / toggle the selected task
 Esc         Close the dialog on screen, or quit if none is open
@@ -217,6 +219,7 @@ e           Edit the selected task, or the project/label under the
             sidebar cursor
 d           Delete the selected task, or the project/label under the
             sidebar cursor (with confirmation)
+A/E/D       Always create/edit/delete on the sidebar without moving focus
 Space       Toggle the task: complete a pending one, restore a completed
             or deleted one
 p           Cycle task priority
