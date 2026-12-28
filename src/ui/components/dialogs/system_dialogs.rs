@@ -206,8 +206,9 @@ J/K         Navigate the sidebar without moving focus; the cursor also
 PageUp/Dn   Scroll the focused panel a page; on the first/last page the
             cursor jumps to the first/last entry
 Home/End    Jump to the first/last entry of the focused panel
-←/→         Collapse/expand the selected task's subtasks, one level
-            per press (collapsed by default)
+←/→         Task list: collapse/expand the selected task's subtasks, one
+            level per press (collapsed by default). Sidebar: collapse/
+            expand the folder or group under the cursor
 H/L         Collapse/expand the folder or group under the sidebar cursor
             (always sidebar, without moving focus)
 Mouse       Click to select a panel and focus it, scroll wheel to scroll;

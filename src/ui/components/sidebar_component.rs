@@ -436,20 +436,22 @@ impl SidebarComponent {
         item.get_selection()
     }
 
-    /// Move the cursor to the next selectable item, wrapping around.
+    /// Move the cursor to the next stop, wrapping around. The cursor also
+    /// stops on group headers: a header is selectable (it can hold the
+    /// cursor) but names no view, so the action is empty there.
     fn select_next(&mut self) -> Action {
         let current_index = self.list_state.selected().unwrap_or(0);
         for offset in 1..=self.items.len() {
             let next_index = (current_index + offset) % self.items.len();
-            if let Some(selection) = self.selection_at(next_index) {
-                self.list_state.select(Some(next_index));
-                return Action::NavigateToSidebar(selection);
+            if self.items[next_index].is_selectable() {
+                return self.select_at(next_index, None);
             }
         }
         Action::None
     }
 
-    /// Move the cursor to the previous selectable item, wrapping around.
+    /// Move the cursor to the previous stop, wrapping around. Same header
+    /// behaviour as `select_next`.
     fn select_previous(&mut self) -> Action {
         let current_index = self.list_state.selected().unwrap_or(0);
         for offset in 1..=self.items.len() {
@@ -458,9 +460,8 @@ impl SidebarComponent {
             } else {
                 self.items.len() + current_index - offset
             };
-            if let Some(selection) = self.selection_at(prev_index) {
-                self.list_state.select(Some(prev_index));
-                return Action::NavigateToSidebar(selection);
+            if self.items[prev_index].is_selectable() {
+                return self.select_at(prev_index, None);
             }
         }
         Action::None
@@ -670,8 +671,12 @@ impl Component for SidebarComponent {
         }
 
         match key.code {
-            KeyCode::Char('H') => {
-                // H key: collapse/fold the folder or group under the cursor
+            // H/L always act on the sidebar (legacy, gated above); the plain
+            // arrows mirror them but stay strict-focus gated like the rest of
+            // the panel keys, since Left/Right also collapse/expand subtasks
+            // in the task list.
+            KeyCode::Char('H') | KeyCode::Left => {
+                // Collapse/fold the folder or group under the cursor
                 if let Some(current_index) = self.list_state.selected() {
                     if let Some(target) = self.fold_target_at(current_index) {
                         // Set folder to collapsed
@@ -680,57 +685,12 @@ impl Component for SidebarComponent {
                 }
                 Action::None
             }
-            KeyCode::Char('L') => {
-                // L key: expand/unfold the folder or group under the cursor
+            KeyCode::Char('L') | KeyCode::Right => {
+                // Expand/unfold the folder or group under the cursor
                 if let Some(current_index) = self.list_state.selected() {
                     if let Some(target) = self.fold_target_at(current_index) {
                         // Set folder to expanded
                         self.set_folder_expanded(target, true);
-                    }
-                }
-                Action::None
-            }
-            // Ctrl+arrows scroll the viewport without moving the selection.
-            KeyCode::Char('J') | KeyCode::Down if key.modifiers.contains(KeyModifiers::SHIFT) => {
-                // Move the cursor to the next stop, group headers included.
-                // Landing on a header only moves the cursor: a header names no
-                // view, so nothing is navigated to.
-                let current_index = self.list_state.selected().unwrap_or(0);
-
-                // Search forward for next selectable item
-                for offset in 1..=self.items.len() {
-                    let next_index = (current_index + offset) % self.items.len();
-                    if let Some(item) = self.items.get(next_index) {
-                        if item.is_selectable() {
-                            self.list_state.select(Some(next_index));
-                            return match item.get_selection() {
-                                Some(selection) => Action::NavigateToSidebar(selection),
-                                None => Action::None,
-                            };
-                        }
-                    }
-                }
-                Action::None
-            }
-            KeyCode::Char('K') | KeyCode::Up if key.modifiers.contains(KeyModifiers::SHIFT) => {
-                // Move the cursor to the previous stop, group headers included.
-                let current_index = self.list_state.selected().unwrap_or(0);
-
-                // Search backward for previous selectable item
-                for offset in 1..=self.items.len() {
-                    let prev_index = if current_index >= offset {
-                        current_index - offset
-                    } else {
-                        self.items.len() + current_index - offset
-                    };
-                    if let Some(item) = self.items.get(prev_index) {
-                        if item.is_selectable() {
-                            self.list_state.select(Some(prev_index));
-                            return match item.get_selection() {
-                                Some(selection) => Action::NavigateToSidebar(selection),
-                                None => Action::None,
-                            };
-                        }
                     }
                 }
                 Action::None

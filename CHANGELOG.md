@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Task creation in the Inbox failed** - Creating a task with "None (Inbox)" selected no longer sends an empty `project_id` to Todoist; the task lands in the Inbox as intended.
+- **Sidebar arrow keys skipped group headers** - `j`/`k` and `↓`/`↑` now stop on the Labels and Projects group headers exactly like `J`/`K`, instead of skipping past them. `←`/`→` fold and unfold the group or folder under the sidebar cursor, like `H`/`L`, while the sidebar has focus.
 
 ### Changed
 - **Sidebar navigation** - `j`/`k` and `↓`/`↑` navigate the focused panel, exactly like the task list, and the sidebar gains `PageUp`/`PageDown` and `Home`/`End`. `Shift+↓`/`Shift+↑` are gone.

@@ -372,6 +372,107 @@ fn j_stops_on_group_headers_without_navigating() {
     );
 }
 
+/// The plain arrows (and j/k) stop on group headers exactly like J/K: the
+/// header names no view, so the action is empty while the cursor moves there.
+#[test]
+fn arrows_stop_on_group_headers_like_j_and_k() {
+    let mut sidebar = SidebarComponent::new();
+    sidebar.set_focused(true);
+    sidebar.update_data(
+        vec![inbox_project_model(), project_model("Alpha")],
+        vec![label_model("urgent")],
+    );
+
+    // Today -> Tomorrow -> Upcoming navigate; the next stop is the Labels header.
+    assert!(matches!(
+        sidebar.handle_key_events(plain(KeyCode::Down)),
+        Action::NavigateToSidebar(SidebarSelection::Tomorrow)
+    ));
+    assert!(matches!(
+        sidebar.handle_key_events(plain(KeyCode::Down)),
+        Action::NavigateToSidebar(SidebarSelection::Upcoming)
+    ));
+    let on_header = sidebar.handle_key_events(plain(KeyCode::Down));
+    assert!(matches!(on_header, Action::None), "no navigation from a group header");
+    assert!(
+        matches!(
+            sidebar.items()[4],
+            SidebarItemType::Group {
+                kind: GroupKind::Labels,
+                ..
+            }
+        ),
+        "the cursor is on the Labels header"
+    );
+
+    // Up walks back onto Upcoming and navigates again.
+    let back = sidebar.handle_key_events(plain(KeyCode::Up));
+    assert!(
+        matches!(back, Action::NavigateToSidebar(SidebarSelection::Upcoming)),
+        "expected to navigate back to Upcoming, got {back:?}"
+    );
+}
+
+/// Left/Right fold and unfold the group (or folder) under the cursor, just
+/// like H/L, but only while the sidebar has focus: elsewhere they belong to
+/// the task list, which uses them to collapse/expand subtasks.
+#[test]
+fn arrows_fold_and_unfold_the_group_under_the_cursor() {
+    let inbox = inbox_project_model();
+    let alpha = project_model("Alpha");
+    let urgent = label_model("urgent");
+
+    let mut sidebar = SidebarComponent::new();
+    sidebar.set_focused(true);
+    sidebar.update_data(vec![inbox, alpha], vec![urgent.clone()]);
+
+    // The groups start folded; navigating to the label reveals its group.
+    sidebar.update(Action::NavigateToSidebar(SidebarSelection::Label(urgent.uuid)));
+    assert_eq!(
+        sidebar.items().len(),
+        7,
+        "inbox + 3 views + Labels header + 1 label + the folded Projects header"
+    );
+
+    // Walk the cursor back onto the Labels header.
+    sidebar.handle_key_events(plain(KeyCode::Up));
+
+    // Left folds the group under the cursor; the label disappears.
+    sidebar.handle_key_events(plain(KeyCode::Left));
+    assert_eq!(
+        sidebar.items().len(),
+        6,
+        "the label is hidden: inbox + 3 views + 2 folded headers"
+    );
+
+    // Right expands it again.
+    sidebar.handle_key_events(plain(KeyCode::Right));
+    assert_eq!(sidebar.items().len(), 7, "the label is back once the group is expanded");
+}
+
+/// Without focus, Left/Right do nothing on the sidebar (unlike H/L, which are
+/// legacy keys): the event cascade is left to fall through to the task list.
+#[test]
+fn arrows_need_focus_unlike_h_and_l() {
+    let inbox = inbox_project_model();
+    let alpha = project_model("Alpha");
+    let urgent = label_model("urgent");
+
+    let mut sidebar = SidebarComponent::new();
+    sidebar.set_focused(false);
+    sidebar.update_data(vec![inbox, alpha], vec![urgent.clone()]);
+    sidebar.update(Action::NavigateToSidebar(SidebarSelection::Label(urgent.uuid)));
+    sidebar.handle_key_events(shift(KeyCode::Char('K'))); // onto the Labels header
+
+    let before = sidebar.items().len();
+    assert!(matches!(sidebar.handle_key_events(plain(KeyCode::Left)), Action::None));
+    assert_eq!(
+        sidebar.items().len(),
+        before,
+        "Left without focus must not fold the group"
+    );
+}
+
 /// A data sync reveals the group that hides the active selection: a fresh start
 /// with a default project opens that project's group so the cursor can anchor
 /// on the project's row.

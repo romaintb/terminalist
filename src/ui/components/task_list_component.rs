@@ -20,7 +20,7 @@ use crate::ui::core::{
 };
 use crate::utils::datetime;
 use chrono::{Duration, Local};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use log::info;
 use ratatui::{
     layout::Rect,
@@ -708,15 +708,6 @@ impl Component for TaskListComponent {
         // Strict focus: without it the task list ignores every key, and the
         // event cascade falls through to the global bindings.
         if !self.focused {
-            return Action::None;
-        }
-
-        // Shift+arrows belong to the sidebar: when its cursor stops on a group
-        // header the sidebar returns no action, and the key would otherwise
-        // land here and move the task cursor as well.
-        let sidebar_arrow =
-            key.modifiers.contains(KeyModifiers::SHIFT) && matches!(key.code, KeyCode::Up | KeyCode::Down);
-        if sidebar_arrow {
             return Action::None;
         }
 
