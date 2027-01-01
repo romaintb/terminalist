@@ -252,9 +252,9 @@ End         Jump to bottom of help
 
 TASK STATUS INDICATORS
 ----------------------
-☐          Pending task
-☒          Completed task
-✗          Deleted task
+□          Pending task
+■          Completed task
+×          Deleted task
 
 LAYOUT DETAILS
 --------------

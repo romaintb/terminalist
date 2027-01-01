@@ -1,6 +1,6 @@
 use crate::config::DisplayConfig;
 use crate::entities::task;
-use crate::icons::{SUBTASKS_COLLAPSED, SUBTASKS_EXPANDED, TASK_COMPLETED, TASK_DELETED, TASK_PENDING, TASK_PRIORITY};
+use crate::icons::{SUBTASKS_COLLAPSED, SUBTASKS_EXPANDED, TASK_COMPLETED, TASK_DELETED, TASK_PENDING};
 use crate::theme::Theme;
 use crate::ui::components::badge::{create_task_badges, priority_color};
 use crate::utils::datetime::{format_human_date, format_human_datetime};
@@ -119,8 +119,9 @@ impl TaskItem {
         };
         line_spans.push(chevron);
 
-        // Status square with state- and priority-based styling: the fill color
-        // shows an active task's priority, a cross inside marks it completed.
+        // Status square with state- and priority-based styling: an active task
+        // keeps the outline square and only its color shows the priority; a
+        // cross inside marks it completed.
         let (status_icon, status_style) = if self.task.is_deleted {
             // Deleted tasks: danger color
             (TASK_DELETED, Style::default().fg(theme.danger))
@@ -128,9 +129,9 @@ impl TaskItem {
             // Completed tasks: success color for the cross
             (TASK_COMPLETED, Style::default().fg(theme.success))
         } else if let Some(priority) = priority_color(self.task.priority) {
-            // Active prioritized tasks: the square carries the priority color,
+            // Active prioritized tasks: the outline takes the priority color,
             // which stays put when the row is selected
-            (TASK_PRIORITY, Style::default().fg(priority))
+            (TASK_PENDING, Style::default().fg(priority))
         } else if selected {
             // Selected P4 tasks: accent and bold
             (
@@ -321,7 +322,7 @@ mod tests {
     }
 
     #[test]
-    fn priority_fills_the_status_square() {
+    fn priority_colors_the_status_square() {
         let cases = [
             (4, Color::Red),              // P1
             (3, Color::Rgb(255, 165, 0)), // P2
@@ -329,7 +330,7 @@ mod tests {
         ];
         for (priority, color) in cases {
             let spans = render_spans(make_task(priority), 0, false, false);
-            assert_eq!(spans[1].content, "■ ");
+            assert_eq!(spans[1].content, "□ ");
             assert_eq!(spans[1].style, Style::default().fg(color));
 
             // The priority color stays put when the row is selected: selection
@@ -342,7 +343,7 @@ mod tests {
     #[test]
     fn p4_keeps_the_plain_outline_square() {
         let spans = render_spans(make_task(1), 0, false, false);
-        assert_eq!(spans[1].content, "☐ ");
+        assert_eq!(spans[1].content, "□ ");
         assert_eq!(spans[1].style, Style::default().fg(Theme::default().text));
 
         // A selected P4 task highlights the square instead.
@@ -359,13 +360,13 @@ mod tests {
         let mut task = make_task(4);
         task.is_completed = true;
         let spans = render_spans(task, 0, false, false);
-        assert_eq!(spans[1].content, "☒ ");
+        assert_eq!(spans[1].content, "■ ");
         assert_eq!(spans[1].style, Style::default().fg(Theme::default().success));
 
         let mut task = make_task(4);
         task.is_deleted = true;
         let spans = render_spans(task, 0, false, false);
-        assert_eq!(spans[1].content, "✗ ");
+        assert_eq!(spans[1].content, "× ");
         assert_eq!(spans[1].style, Style::default().fg(Theme::default().danger));
     }
 
@@ -406,7 +407,7 @@ mod tests {
         assert_eq!(spans_at_depth(1)[0].content, "  ");
         assert_eq!(spans_at_depth(2)[0].content, "    ");
         assert_eq!(spans_at_depth(1)[1].content, "▶ ");
-        assert_eq!(spans_at_depth(1)[2].content, "☐ ");
+        assert_eq!(spans_at_depth(1)[2].content, "□ ");
         assert_eq!(spans_at_depth(1)[3].content, "task");
 
         let line: String = spans_at_depth(2).iter().map(|span| span.content.to_string()).collect();

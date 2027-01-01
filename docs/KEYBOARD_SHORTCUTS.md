@@ -97,7 +97,7 @@ The uppercase **`A`**, **`E`** and **`D`** always perform these sidebar actions 
 
 ### Task Display Features
 Tasks are displayed with:
-- **Status Squares**: the square left of a task shows both its state and its priority - ■ red (P1, urgent), ■ orange (P2, high), ■ blue (P3, medium) or an uncolored ☐ outline (P4, normal) for active tasks; ☒ (completed), ✗ (deleted)
+- **Status Squares**: the square left of a task shows both its state and its priority - □ colored red (P1, urgent), orange (P2, high) or blue (P3, medium), or uncolored (P4, normal) for active tasks; ■ (completed), × (deleted)
 - **Label Badges**: Colored badges showing task labels
 - **Task Content**: Truncated to fit the display width
 - **Completion Visual**: Completed tasks appear dimmed
