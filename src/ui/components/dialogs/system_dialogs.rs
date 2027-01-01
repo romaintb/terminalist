@@ -205,6 +205,8 @@ J/K         Navigate the sidebar without moving focus
 PageUp/Dn   Scroll the focused panel a page; on the first/last page the
             cursor jumps to the first/last entry
 Home/End    Jump to the first/last entry of the focused panel
+←/→ or h/l  Collapse/expand the selected task's subtasks, one level
+            per press (collapsed by default)
 H/L         Collapse/expand the folder under the sidebar cursor
             (always sidebar, without moving focus)
 Mouse       Click to select a panel and focus it, scroll wheel to scroll
@@ -238,7 +240,6 @@ Ctrl+C      Quit application
 GENERAL CONTROLS
 ----------------
 ?           Toggle help panel
-h           Toggle help panel
 b           Toggle sidebar visibility
 q           Quit application
 
@@ -250,9 +251,9 @@ End         Jump to bottom of help
 
 TASK STATUS INDICATORS
 ----------------------
-☐          Pending task
-☒          Completed task
-✗          Deleted task
+□          Pending task
+■          Completed task
+×          Deleted task
 
 LAYOUT DETAILS
 --------------
@@ -268,7 +269,7 @@ NOTES
 Tasks are ordered: pending, then completed, then deleted
 Labels are created in another Todoist client and arrive by sync
 
-Press 'Esc', '?' or 'h' to close this help panel
+Press 'Esc' or '?' to close this help panel
 ";
 
     let help_area = LayoutManager::centered_rect(90, 90, area);
@@ -303,7 +304,7 @@ Press 'Esc', '?' or 'h' to close this help panel
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .title("📖 Help - Press 'Esc', '?' or 'h' to close")
+                .title("📖 Help - Press 'Esc' or '?' to close")
                 .title_alignment(Alignment::Center),
         )
         .style(Style::default().fg(theme.text))
