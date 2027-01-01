@@ -40,8 +40,8 @@ impl AppComponent {
                 info!("Global key: Ctrl+C - quitting application");
                 Action::Quit
             }
-            KeyCode::Char('?') | KeyCode::Char('h') => {
-                info!("Global key: '?' or 'h' - opening help dialog");
+            KeyCode::Char('?') => {
+                info!("Global key: '?' - opening help dialog");
                 Action::ShowDialog(DialogType::Help)
             }
             KeyCode::Char('G') => {

@@ -627,7 +627,7 @@ impl Component for DialogComponent {
                 }
             }
             Some(DialogType::Help) => match key.code {
-                KeyCode::Esc | KeyCode::Char('?') | KeyCode::Char('h') => Action::HideDialog,
+                KeyCode::Esc | KeyCode::Char('?') => Action::HideDialog,
                 code => {
                     self.handle_scroll_key(code);
                     Action::None

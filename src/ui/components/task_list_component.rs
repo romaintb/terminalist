@@ -741,11 +741,11 @@ impl Component for TaskListComponent {
                 }
                 Action::None
             }
-            KeyCode::Right => {
+            KeyCode::Right | KeyCode::Char('l') => {
                 self.expand_selected();
                 Action::None
             }
-            KeyCode::Left => {
+            KeyCode::Left | KeyCode::Char('h') => {
                 self.collapse_selected();
                 Action::None
             }

@@ -19,8 +19,8 @@ Navigation keys act on the focused panel, except `J`/`K` which always navigate t
 - **`J/K`** Navigate the sidebar without moving focus
 - **`PageUp`/`PageDown`** (fn+↑/↓ on macOS) Scroll the focused panel by one page, keeping the cursor on its screen row; on the first/last page the cursor jumps to the first/last entry
 - **`Home`/`End`** Jump to the first/last entry of the focused panel
-- **`→`** Expand the subtasks of the selected task, one level per press; tasks with subtasks are marked by a `▶`/`▼` chevron on their left (collapsed by default)
-- **`←`** Collapse the subtasks of the selected task
+- **`→`** or **`l`** Expand the subtasks of the selected task, one level per press; tasks with subtasks are marked by a `▶`/`▼` chevron on their left (collapsed by default)
+- **`←`** or **`h`** Collapse the subtasks of the selected task
 - **`H`** Collapse the folder under the sidebar cursor (always sidebar, without moving focus)
 - **`L`** Expand the folder under the sidebar cursor (always sidebar, without moving focus)
 - **Mouse** Click on sidebar items or tasks to select them, scroll wheel to scroll
@@ -57,7 +57,7 @@ The uppercase **`A`**, **`E`** and **`D`** always perform these sidebar actions 
 - **`/`** Open task search dialog (search across all tasks)
 - **`r`** Force sync with Todoist
 - **`G`** Open the log dialog
-- **`?`** or **`h`** Toggle help panel
+- **`?`** Toggle help panel
 - **`q`** Quit the application
 - **`Esc`** Close the dialog on screen. With no dialog open, quit the application.
 - **`Ctrl+C`** Quit application
@@ -92,7 +92,7 @@ The uppercase **`A`**, **`E`** and **`D`** always perform these sidebar actions 
   - Takes remaining width after the sidebar
   - Displays task content, priority, labels, and status
 - **Focus Highlight**: The focused panel draws its border and title in the accent colour; `Tab` switches it
-- **Help Panel**: Modal overlay accessible with `?` or `h`
+- **Help Panel**: Modal overlay accessible with `?`
 - **Sync Toast**: Sync progress is shown in a corner toast, it does not block the interface
 
 ### Task Display Features

@@ -179,6 +179,29 @@ fn task_item<'a>(component: &'a TaskListComponent, content: &str) -> &'a TaskIte
 /// Subtask lists start collapsed behind a `▶` chevron on the parent's left;
 /// `→` reveals one level at a time, `←` hides the subtasks again.
 #[test]
+fn test_subtasks_collapse_and_expand_with_h_and_l() {
+    let project_uuid = Uuid::new_v4();
+    let parent = task_model(project_uuid, None, "parent");
+    let mut child = task_model(project_uuid, None, "child");
+    child.parent_uuid = Some(parent.uuid);
+
+    let mut component = TaskListComponent::new();
+    component.update_data(
+        vec![parent, child],
+        Vec::new(),
+        vec![project_model(project_uuid)],
+        Vec::new(),
+        SidebarSelection::Project(project_uuid),
+    );
+
+    // Vim-style aliases for Right/Left.
+    press(&mut component, KeyCode::Char('l'));
+    assert_eq!(rendered_task_contents(&component), vec!["parent", "child"]);
+    press(&mut component, KeyCode::Char('h'));
+    assert_eq!(rendered_task_contents(&component), vec!["parent"]);
+}
+
+#[test]
 fn test_subtasks_collapse_and_expand_with_left_and_right() {
     let project_uuid = Uuid::new_v4();
     let parent = task_model(project_uuid, None, "parent");
