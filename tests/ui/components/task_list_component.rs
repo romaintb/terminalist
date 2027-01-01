@@ -176,7 +176,7 @@ fn task_item<'a>(component: &'a TaskListComponent, content: &str) -> &'a TaskIte
         .expect("the task is rendered")
 }
 
-/// Subtask lists start collapsed behind a `▸` chevron on the parent's left;
+/// Subtask lists start collapsed behind a `▶` chevron on the parent's left;
 /// `→` reveals one level at a time, `←` hides the subtasks again.
 #[test]
 fn test_subtasks_collapse_and_expand_with_left_and_right() {
@@ -201,7 +201,7 @@ fn test_subtasks_collapse_and_expand_with_left_and_right() {
     assert_eq!(rendered_task_contents(&component), vec!["parent"]);
     assert_eq!(task_item(&component, "parent").child_count, 1);
     assert!(!task_item(&component, "parent").expanded);
-    assert_eq!(rendered_lines(&component), vec!["▸ ☐ parent #Project"]);
+    assert_eq!(rendered_lines(&component), vec!["▶ ☐ parent #Project"]);
 
     // Right reveals the child, but the grandchild stays hidden: the parent's
     // chevron flips down, the child (a parent itself) gets its own chevron.
@@ -209,7 +209,7 @@ fn test_subtasks_collapse_and_expand_with_left_and_right() {
     assert_eq!(rendered_task_contents(&component), vec!["parent", "child"]);
     assert_eq!(
         rendered_lines(&component),
-        vec!["▾ ☐ parent #Project", "  ▸ ☐ child #Project"]
+        vec!["▼ ☐ parent #Project", "  ▶ ☐ child #Project"]
     );
 
     // Right on the child reveals the grandchild: one level per press. The
@@ -222,7 +222,7 @@ fn test_subtasks_collapse_and_expand_with_left_and_right() {
     );
     assert_eq!(
         rendered_lines(&component),
-        vec!["▾ ☐ parent #Project", "  ▾ ☐ child #Project", "      ☐ grandchild #Project",]
+        vec!["▼ ☐ parent #Project", "  ▼ ☐ child #Project", "      ☐ grandchild #Project",]
     );
 
     // Left on the child hides the grandchild again.
@@ -230,12 +230,12 @@ fn test_subtasks_collapse_and_expand_with_left_and_right() {
     assert_eq!(rendered_task_contents(&component), vec!["parent", "child"]);
     assert_eq!(
         rendered_lines(&component),
-        vec!["▾ ☐ parent #Project", "  ▸ ☐ child #Project"]
+        vec!["▼ ☐ parent #Project", "  ▶ ☐ child #Project"]
     );
 
     // Left on the parent hides the whole subtask tree.
     press(&mut component, KeyCode::Up);
     press(&mut component, KeyCode::Left);
     assert_eq!(rendered_task_contents(&component), vec!["parent"]);
-    assert_eq!(rendered_lines(&component), vec!["▸ ☐ parent #Project"]);
+    assert_eq!(rendered_lines(&component), vec!["▶ ☐ parent #Project"]);
 }

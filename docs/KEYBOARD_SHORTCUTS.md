@@ -19,7 +19,7 @@ Navigation keys act on the focused panel, except `J`/`K` which always navigate t
 - **`J/K`** Navigate the sidebar without moving focus
 - **`PageUp`/`PageDown`** (fn+↑/↓ on macOS) Scroll the focused panel by one page, keeping the cursor on its screen row; on the first/last page the cursor jumps to the first/last entry
 - **`Home`/`End`** Jump to the first/last entry of the focused panel
-- **`→`** Expand the subtasks of the selected task, one level per press; tasks with subtasks are marked by a `▸`/`▾` chevron on their left (collapsed by default)
+- **`→`** Expand the subtasks of the selected task, one level per press; tasks with subtasks are marked by a `▶`/`▼` chevron on their left (collapsed by default)
 - **`←`** Collapse the subtasks of the selected task
 - **`H`** Collapse the folder under the sidebar cursor (always sidebar, without moving focus)
 - **`L`** Expand the folder under the sidebar cursor (always sidebar, without moving focus)

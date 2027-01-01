@@ -377,7 +377,7 @@ mod tests {
 
         // The parent carries the chevron; the leaf keeps a blank slot of the
         // same width, so the squares line up.
-        assert_eq!(parent[0].content, "▸ ");
+        assert_eq!(parent[0].content, "▶ ");
         assert_eq!(parent[0].style, Style::default().fg(theme.border_dim));
         assert_eq!(leaf[0].content, "  ");
 
@@ -388,7 +388,7 @@ mod tests {
 
         // An expanded parent's chevron points down.
         let expanded = render_spans(make_task(1), 2, true, false);
-        assert_eq!(expanded[0].content, "▾ ");
+        assert_eq!(expanded[0].content, "▼ ");
     }
 
     #[test]
@@ -405,7 +405,7 @@ mod tests {
         // glyph — and each further level adds one more indent width.
         assert_eq!(spans_at_depth(1)[0].content, "  ");
         assert_eq!(spans_at_depth(2)[0].content, "    ");
-        assert_eq!(spans_at_depth(1)[1].content, "▸ ");
+        assert_eq!(spans_at_depth(1)[1].content, "▶ ");
         assert_eq!(spans_at_depth(1)[2].content, "☐ ");
         assert_eq!(spans_at_depth(1)[3].content, "task");
 
