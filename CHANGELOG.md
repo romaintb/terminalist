@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Task creation in the Inbox failed** - Creating a task with "None (Inbox)" selected no longer sends an empty `project_id` to Todoist; the task lands in the Inbox as intended.
+- **Deleted labels lingered in the sidebar** - Deleting a label now removes its local cached row immediately, so it disappears without waiting for the next sync or a restart.
 
 ### Changed
 - **Sidebar navigation** - `j`/`k` and `↓`/`↑` navigate the focused panel, exactly like the task list, and the sidebar gains `PageUp`/`PageDown` and `Home`/`End`. `Shift+↓`/`Shift+↑` are gone.

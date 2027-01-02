@@ -55,4 +55,14 @@ impl LabelRepository {
         use sea_orm::ActiveModelTrait;
         Ok(label.update(conn).await?)
     }
+
+    /// Delete a label from the database.
+    pub async fn delete<C>(conn: &C, label: label::Model) -> Result<()>
+    where
+        C: ConnectionTrait,
+    {
+        use sea_orm::ModelTrait;
+        label.delete(conn).await?;
+        Ok(())
+    }
 }
